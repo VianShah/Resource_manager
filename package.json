@@ -1,0 +1,16 @@
+{
+  "name": "aws-resource-cost-manager",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plug-and-play AWS Interactive Resource & Cost Manager with real-time SSE, Cost Explorer caching, and modular service plugins.",
+  "scripts": {
+    "setup": "npm install && npm --prefix backend install && npm --prefix frontend install",
+    "dev": "concurrently -n API,WEB -c cyan,magenta \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
+    "build": "npm --prefix frontend run build",
+    "start": "npm --prefix backend run start",
+    "test": "npm --prefix backend test"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

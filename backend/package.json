@@ -1,0 +1,25 @@
+{
+  "name": "aws-resource-cost-manager-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Modular AWS SDK v3 backend with SSE streaming, Cost Explorer caching, and plug-and-play service adapters.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cost-explorer": "^3.696.0",
+    "@aws-sdk/client-ec2": "^3.696.0",
+    "@aws-sdk/client-lambda": "^3.696.0",
+    "@aws-sdk/client-rds": "^3.696.0",
+    "@aws-sdk/client-s3": "^3.696.0",
+    "@aws-sdk/client-sts": "^3.696.0",
+    "@aws-sdk/credential-provider-node": "^3.696.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1"
+  }
+}
