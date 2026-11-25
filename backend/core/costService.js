@@ -32,8 +32,14 @@ export class CostService {
     this.diskLoaded = false;
   }
 
-  async getCosts({ demoMode = true, accountId = 'default', forceRefresh = false } = {}) {
-    const cacheKey = demoMode ? 'demo' : `live:${accountId || 'default'}`;
+  async getCosts({
+    demoMode = true,
+    accountId = 'default',
+    forceRefresh = false,
+    excludeCredits = process.env.COST_EXCLUDE_CREDITS !== 'false',
+  } = {}) {
+    const scope = excludeCredits ? 'gross' : 'net';
+    const cacheKey = demoMode ? `demo:${scope}` : `live:${accountId || 'default'}:${scope}`;
 
     await this.#ensureDiskCacheLoaded();
 
@@ -48,7 +54,9 @@ export class CostService {
       }
     }
 
-    const payload = demoMode ? generateDemoCosts() : await this.#fetchLiveAwsCosts();
+    const payload = demoMode
+      ? { ...generateDemoCosts(), excludeCredits }
+      : await this.#fetchLiveAwsCosts({ excludeCredits });
     const cachedAt = Date.now();
     const expiresAt = cachedAt + this.ttlMs;
 
@@ -88,7 +96,7 @@ export class CostService {
     };
   }
 
-  async #fetchLiveAwsCosts() {
+  async #fetchLiveAwsCosts({ excludeCredits = true } = {}) {
     const client = this.ceClientFactory();
     const now = new Date();
     const year = now.getUTCFullYear();
@@ -101,6 +109,17 @@ export class CostService {
     const tomorrowStr = formatDateYYYYMMDD(new Date(Date.UTC(year, month, currentDay + 1)));
     const nextMonthStartStr = formatDateYYYYMMDD(new Date(Date.UTC(year, month + 1, 1)));
 
+    const creditFilter = excludeCredits
+      ? {
+          Not: {
+            Dimensions: {
+              Key: 'RECORD_TYPE',
+              Values: ['Credit', 'Refund'],
+            },
+          },
+        }
+      : undefined;
+
     let usageResponse;
     try {
       usageResponse = await client.send(
@@ -109,6 +128,7 @@ export class CostService {
           Granularity: 'DAILY',
           Metrics: ['UnblendedCost'],
           GroupBy: [{ Type: 'DIMENSION', Key: 'SERVICE' }],
+          ...(creditFilter ? { Filter: creditFilter } : {}),
         })
       );
     } catch (err) {
@@ -132,9 +152,11 @@ export class CostService {
       for (const group of dayBucket.Groups || []) {
         const serviceName = group.Keys?.[0] || 'Other';
         const amount = Number(group.Metrics?.UnblendedCost?.Amount || 0);
-        if (amount > 0.0001) {
+        if (Math.abs(amount) >= 0.0001) {
           const rounded = Number(amount.toFixed(2));
-          dayServices[serviceName] = (dayServices[serviceName] || 0) + rounded;
+          if (rounded !== 0) {
+            dayServices[serviceName] = Number(((dayServices[serviceName] || 0) + rounded).toFixed(2));
+          }
           serviceTotals[serviceName] = (serviceTotals[serviceName] || 0) + amount;
           daySum += amount;
         }
@@ -163,7 +185,7 @@ export class CostService {
         : dailySpend[0]?.total || 0;
 
     // Forecast remaining month spend via Cost Explorer; gracefully fall back if insufficient baseline
-    let forecastedTotal = Number((dailyAverage * daysInMonth).toFixed(2));
+    let forecastedTotal = Number(Math.max(0, dailyAverage * daysInMonth).toFixed(2));
     let forecastSource = 'run-rate-fallback';
 
     if (todayStr < nextMonthStartStr) {
@@ -173,11 +195,11 @@ export class CostService {
             TimePeriod: { Start: todayStr, End: nextMonthStartStr },
             Metric: 'UNBLENDED_COST',
             Granularity: 'MONTHLY',
+            ...(creditFilter ? { Filter: creditFilter } : {}),
           })
         );
         const rawForecast = Number(forecastResp.Total?.Amount || 0);
         if (Number.isFinite(rawForecast) && rawForecast > 0) {
-          // Cost Explorer forecast covers Start->End (remaining month) + past days already settled
           const pastSettled = dailySpend
             .filter((d) => d.date < todayStr)
             .reduce((acc, d) => acc + d.total, 0);
@@ -189,20 +211,36 @@ export class CostService {
       }
     }
 
+    const grossPositiveTotal = Object.values(serviceTotals)
+      .filter((v) => v > 0)
+      .reduce((acc, v) => acc + v, 0);
+
     const serviceBreakdown = Object.entries(serviceTotals)
-      .map(([service, cost]) => ({
-        service,
-        cost: Number(cost.toFixed(2)),
-        sharePercent: mtdTotal > 0 ? Number(((cost / mtdTotal) * 100).toFixed(1)) : 0,
-      }))
+      .map(([service, rawCost]) => {
+        const cost = Number(rawCost.toFixed(2));
+        const denominator = grossPositiveTotal > 0 ? grossPositiveTotal : Math.abs(mtdTotal);
+        return {
+          service,
+          cost,
+          sharePercent:
+            denominator > 0 ? Number(((Math.abs(rawCost) / denominator) * 100).toFixed(1)) : 0,
+        };
+      })
+      .filter((item) => Math.abs(item.cost) >= 0.01)
       .sort((a, b) => b.cost - a.cost);
+
+    const remainingForecast = Number(Math.max(0, forecastedTotal - mtdTotal).toFixed(2));
+    const budgetUsd = Number(process.env.MONTHLY_BUDGET_USD || Math.max(1000, Math.ceil((forecastedTotal * 1.15) / 100) * 100));
 
     return {
       currency: 'USD',
+      excludeCredits,
       periodStart,
       periodEnd: tomorrowStr,
       mtdTotal,
       forecastedTotal,
+      remainingForecast,
+      budgetUsd,
       forecastSource,
       dailyAverage,
       previousDaySpend,

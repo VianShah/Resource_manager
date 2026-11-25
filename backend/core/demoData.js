@@ -374,12 +374,17 @@ export function generateDemoCosts(now = new Date()) {
   const periodStart = `${year}-${String(month + 1).padStart(2, '0')}-01`;
   const periodEnd = new Date(Date.UTC(year, month, currentDay + 1)).toISOString().slice(0, 10);
 
+  const remainingForecast = Number(Math.max(0, forecastedTotal - mtdTotal).toFixed(2));
+  const budgetUsd = Number(process.env.MONTHLY_BUDGET_USD || 6000);
+
   return {
     currency: 'USD',
     periodStart,
     periodEnd,
     mtdTotal,
     forecastedTotal,
+    remainingForecast,
+    budgetUsd,
     forecastSource: 'demo-simulation',
     dailyAverage,
     previousDaySpend,

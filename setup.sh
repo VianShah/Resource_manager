@@ -2,7 +2,7 @@
 set -euo pipefail
 
 echo "============================================================"
-echo "  AWS Interactive Resource & Cost Manager - One-Command Setup"
+echo "  CloudPulse — AWS Resource, FinOps & Learning Setup"
 echo "============================================================"
 
 if [ ! -f ".env" ] && [ -f ".env.example" ]; then

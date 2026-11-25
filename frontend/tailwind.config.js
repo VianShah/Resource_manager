@@ -4,6 +4,18 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      colors: {
+        aws: {
+          orange: '#FF9900',
+          ink: '#252F3E',
+        },
+        obsidian: {
+          950: '#09090B',
+          900: '#111114',
+          850: '#18181B',
+          800: '#27272A',
+        },
+      },
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
         mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],

@@ -39,10 +39,18 @@ export default {
     }
 
     const globalClient = new S3Client({ region: 'us-east-1' });
+    const regionalClients = new Map([['us-east-1', globalClient]]);
+    const getRegionalClient = (reg) => {
+      if (!regionalClients.has(reg)) {
+        regionalClients.set(reg, new S3Client({ region: reg }));
+      }
+      return regionalClients.get(reg);
+    };
+
     const listResp = await globalClient.send(new ListBucketsCommand({}));
     const buckets = listResp.Buckets || [];
 
-    const mapped = await mapWithConcurrency(buckets, 8, async (bucket) => {
+    const mapped = await mapWithConcurrency(buckets, 16, async (bucket) => {
       let bucketRegion = 'us-east-1';
       try {
         const locResp = await globalClient.send(
@@ -59,7 +67,7 @@ export default {
 
       let tags = {};
       try {
-        const regionalClient = new S3Client({ region: bucketRegion });
+        const regionalClient = getRegionalClient(bucketRegion);
         const tagResp = await regionalClient.send(
           new GetBucketTaggingCommand({ Bucket: bucket.Name })
         );

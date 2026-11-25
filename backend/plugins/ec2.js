@@ -6,6 +6,7 @@ import {
   RebootInstancesCommand,
 } from '@aws-sdk/client-ec2';
 import { normalizeTags } from '../core/pluginRegistry.js';
+import { enrichResourceWithCost } from '../core/pricingEstimator.js';
 
 const ACTION_TRANSITIONS = {
   start: { transitional: 'pending', target: 'running', blockedWhen: ['running', 'pending', 'stopping', 'rebooting', 'terminated'] },
@@ -170,7 +171,9 @@ export default {
       }
 
       const previousStatus = existing.status;
-      const updated = mockStore.updateResourceStatus('ec2', resourceId, transition.transitional);
+      const updated = enrichResourceWithCost(
+        mockStore.updateResourceStatus('ec2', resourceId, transition.transitional)
+      );
 
       sseEmitter?.emit('resource:updated', {
         service: 'ec2',
@@ -187,7 +190,8 @@ export default {
 
       const timer = setTimeout(() => {
         activeTimers.delete(resourceId);
-        const finalResource = mockStore.updateResourceStatus('ec2', resourceId, transition.target);
+        const rawFinal = mockStore.updateResourceStatus('ec2', resourceId, transition.target);
+        const finalResource = rawFinal ? enrichResourceWithCost(rawFinal) : null;
         if (finalResource) {
           sseEmitter?.emit('resource:updated', {
             service: 'ec2',

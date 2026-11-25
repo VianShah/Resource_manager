@@ -3,9 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CloudPulse — AWS Interactive Resource &amp; Cost Manager</title>
+    <title>CloudPulse — AWS Resource, FinOps &amp; Learning Command Center</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23252F3E'/%3E%3Cpath d='M8.5 18.5h15a3.5 3.5 0 0 0 .5-6.95A5.4 5.4 0 0 0 11.4 10a4 4 0 0 0-2.9 8.5Z' fill='none' stroke='%23FF9900' stroke-width='2'/%3E%3Cpath d='M9 22.5c4.5 2.6 9.5 2.6 14 0' fill='none' stroke='%23FF9900' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <script>
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          regs.forEach(function (reg) { reg.unregister(); });
+        }).catch(function () {});
+      }
+    </script>
   </head>
-  <body class="bg-slate-950 text-slate-100 antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+  <body
+    style="background-color: #09090B; color: #F4F4F5;"
+    class="antialiased selection:bg-[#FF9900]/30 selection:text-amber-200"
+  >
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

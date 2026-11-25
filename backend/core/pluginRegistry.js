@@ -2,6 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { enrichResourceWithCost } from './pricingEstimator.js';
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLUGINS_DIR = path.resolve(__dirname, '../plugins');
 
@@ -95,7 +97,7 @@ export class PluginRegistry {
     });
 
     resources.sort((a, b) => a.service.localeCompare(b.service) || a.name.localeCompare(b.name));
-    return { resources, errors };
+    return { resources: resources.map(enrichResourceWithCost), errors };
   }
 
   async performAction({

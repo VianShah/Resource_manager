@@ -1,65 +1,105 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 
 import {
   fetchHealth,
   fetchResources,
   fetchCosts,
+  fetchInsights,
   fetchRecentEvents,
+  fetchLearningStatus,
   triggerResourceAction,
   setAppMode,
-  subscribeToEvents,
 } from './api/client.js';
 import { downloadExport } from './utils/exportUtils.js';
+import { useCloudPulseStream } from './hooks/useCloudPulseStream.js';
 
 import HeaderBar from './components/HeaderBar.jsx';
 import KpiCards from './components/KpiCards.jsx';
 import CostCharts from './components/CostCharts.jsx';
+import AiInsightsPanel from './components/AiInsightsPanel.jsx';
 import ResourceTable from './components/ResourceTable.jsx';
+import ResourceDrawer from './components/ResourceDrawer.jsx';
 import ActionModal from './components/ActionModal.jsx';
 import EventStream from './components/EventStream.jsx';
+import CommandPalette from './components/CommandPalette.jsx';
+import AwsLearningCenter from './components/AwsLearningCenter.jsx';
 
 export default function App() {
+  const [activeView, setActiveView] = useState('command-center');
+  const [learningStatus, setLearningStatus] = useState(null);
   const [demoMode, setDemoMode] = useState(true);
   const [credentials, setCredentials] = useState(null);
   const [availableRegions, setAvailableRegions] = useState([
+    'ap-south-1',
     'us-east-1',
     'us-west-2',
     'eu-west-1',
-    'ap-south-1',
   ]);
-  const [selectedRegions, setSelectedRegions] = useState([
-    'us-east-1',
-    'us-west-2',
-    'eu-west-1',
-    'ap-south-1',
-  ]);
+  const [selectedRegions, setSelectedRegions] = useState(['ap-south-1']);
 
   const [resources, setResources] = useState([]);
   const [costs, setCosts] = useState(null);
+  const [insights, setInsights] = useState(null);
+  const [excludeCredits, setExcludeCredits] = useState(true);
   const [events, setEvents] = useState([]);
-  const [lastSyncedAt, setLastSyncedAt] = useState(null);
 
   const [loadingResources, setLoadingResources] = useState(true);
   const [refreshingCosts, setRefreshingCosts] = useState(false);
   const [modeSwitching, setModeSwitching] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [sseStatus, setSseStatus] = useState('connecting');
 
   // Filter states
+  const [accountFilter, setAccountFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [serviceFilter, setServiceFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [regionFilter, setRegionFilter] = useState('all');
+  const [quickFilter, setQuickFilter] = useState('all');
 
-  // Confirmation modal & toast notifications
+  // Modals, drawers, palette & toasts
+  const [commandOpen, setCommandOpen] = useState(false);
   const [modalState, setModalState] = useState(null);
+  const [inspectedResource, setInspectedResource] = useState(null);
   const [actionSubmitting, setActionSubmitting] = useState(false);
   const [banner, setBanner] = useState(null);
+  const [toasts, setToasts] = useState([]);
+
+  // Global Cmd+K / Ctrl+K shortcut opens Command Palette
+  useEffect(() => {
+    function handleKeyDown(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((v) => !v);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const pushEvent = useCallback((evt) => {
-    setEvents((prev) => [evt, ...prev].slice(0, 30));
+    setEvents((prev) => [evt, ...prev].slice(0, 40));
   }, []);
+
+  const pushToast = useCallback((toast) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev, { id, ...toast }].slice(-4));
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4500);
+  }, []);
+
+  const loadInsights = useCallback(
+    async ({ regions = selectedRegions, nextExcludeCredits = excludeCredits } = {}) => {
+      try {
+        const data = await fetchInsights({ regions, excludeCredits: nextExcludeCredits });
+        setInsights(data);
+      } catch {
+        // Non-fatal if insights endpoint is still initializing
+      }
+    },
+    [selectedRegions, excludeCredits]
+  );
 
   const loadResources = useCallback(
     async ({ regions = selectedRegions, notify = false } = {}) => {
@@ -67,7 +107,6 @@ export default function App() {
       try {
         const data = await fetchResources({ regions, notify });
         setResources(data.resources || []);
-        setLastSyncedAt(data.meta?.syncedAt || new Date().toISOString());
         if (data.meta?.errors?.length > 0) {
           setBanner({
             type: 'warning',
@@ -85,19 +124,24 @@ export default function App() {
     [selectedRegions]
   );
 
-  const loadCosts = useCallback(async ({ forceRefresh = false } = {}) => {
-    setRefreshingCosts(true);
-    try {
-      const data = await fetchCosts({ forceRefresh });
-      setCosts(data);
-    } catch (err) {
-      setBanner({ type: 'error', message: `Cost Explorer: ${err.message}` });
-    } finally {
-      setRefreshingCosts(false);
-    }
-  }, []);
+  const loadCosts = useCallback(
+    async ({ forceRefresh = false, nextExcludeCredits = excludeCredits } = {}) => {
+      setRefreshingCosts(true);
+      try {
+        const data = await fetchCosts({
+          forceRefresh,
+          excludeCredits: nextExcludeCredits,
+        });
+        setCosts(data);
+      } catch (err) {
+        setBanner({ type: 'error', message: `Cost Explorer: ${err.message}` });
+      } finally {
+        setRefreshingCosts(false);
+      }
+    },
+    [excludeCredits]
+  );
 
-  // Initial bootstrap
   useEffect(() => {
     let active = true;
     async function bootstrap() {
@@ -106,6 +150,11 @@ export default function App() {
         if (!active) return;
         setDemoMode(Boolean(health.demoMode));
         setCredentials(health.credentials || null);
+        if (health.learningCenterLlm) {
+          setLearningStatus(health.learningCenterLlm);
+        } else {
+          fetchLearningStatus().then((st) => active && setLearningStatus(st)).catch(() => {});
+        }
         if (health.availableRegions?.length) {
           setAvailableRegions(health.availableRegions);
         }
@@ -118,6 +167,7 @@ export default function App() {
           fetchRecentEvents().catch(() => ({ events: [] })),
           loadResources({ regions: initialRegions }),
           loadCosts({ forceRefresh: false }),
+          loadInsights({ regions: initialRegions }),
         ]);
         if (active && recentResp?.events) {
           setEvents(recentResp.events);
@@ -136,46 +186,67 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Subscribe to Server-Sent Events (SSE) for real-time state transitions
-  useEffect(() => {
-    const unsubscribe = subscribeToEvents({
-      onOpen: () => setSseStatus('connected'),
-      onError: () => setSseStatus('reconnecting'),
-      onConnected: (payload) => {
-        setSseStatus('connected');
-        pushEvent(payload);
-      },
-      onResourceUpdated: (payload) => {
-        pushEvent(payload);
-        setLastSyncedAt(payload.timestamp || new Date().toISOString());
-        setResources((prev) =>
-          prev.map((item) => {
-            if (item.id === payload.resourceId && item.service === payload.service) {
-              return {
-                ...item,
-                status: payload.status,
-                ...(payload.resource || {}),
-              };
-            }
-            return item;
-          })
-        );
-      },
-      onInventorySynced: (payload) => {
-        pushEvent(payload);
-        setLastSyncedAt(payload.syncedAt || payload.timestamp);
-      },
-      onModeChanged: (payload) => {
-        pushEvent(payload);
-        setDemoMode(Boolean(payload.demoMode));
-      },
-      onHeartbeat: () => {
-        setSseStatus('connected');
-      },
-    });
+  const handleResourceUpdated = useCallback(
+    (payload) => {
+      pushEvent(payload);
+      setResources((prev) =>
+        prev.map((item) => {
+          if (item.id === payload.resourceId && item.service === payload.service) {
+            return {
+              ...item,
+              status: payload.status,
+              ...(payload.resource || {}),
+            };
+          }
+          return item;
+        })
+      );
+      setInspectedResource((curr) => {
+        if (curr && curr.id === payload.resourceId && curr.service === payload.service) {
+          return { ...curr, status: payload.status, ...(payload.resource || {}) };
+        }
+        return curr;
+      });
+      if (['running', 'stopped'].includes(String(payload.status || '').toLowerCase())) {
+        pushToast({
+          title: `${payload.resourceId} is now ${payload.status}`,
+          detail: `${payload.region || ''} · Live SSE update`,
+        });
+      }
+    },
+    [pushEvent, pushToast]
+  );
 
-    return unsubscribe;
-  }, [pushEvent]);
+  const handleModeChanged = useCallback(
+    (payload) => {
+      pushEvent(payload);
+      setDemoMode(Boolean(payload.demoMode));
+    },
+    [pushEvent]
+  );
+
+  const { sseStatus, secondsAgo } = useCloudPulseStream({
+    onConnected: pushEvent,
+    onResourceUpdated: handleResourceUpdated,
+    onInventorySynced: pushEvent,
+    onModeChanged: handleModeChanged,
+  });
+
+  const availableEnvs = useMemo(() => {
+    const envs = new Set();
+    for (const r of resources) {
+      const val = r.tags?.Environment || r.tags?.Env || r.tags?.Stage;
+      if (val) envs.add(val);
+    }
+    return Array.from(envs).sort();
+  }, [resources]);
+
+  const scopedResources = useMemo(() => {
+    if (accountFilter === 'all') return resources;
+    return resources.filter(
+      (r) => (r.tags?.Environment || r.tags?.Env || r.tags?.Stage) === accountFilter
+    );
+  }, [resources, accountFilter]);
 
   async function handleToggleMode(targetDemoMode) {
     if (targetDemoMode === demoMode) return;
@@ -185,6 +256,7 @@ export default function App() {
       const result = await setAppMode(targetDemoMode);
       setDemoMode(Boolean(result.demoMode));
       setCredentials(result.credentials);
+      setAccountFilter('all');
       setBanner({
         type: 'success',
         message: result.demoMode
@@ -194,6 +266,7 @@ export default function App() {
       await Promise.all([
         loadResources({ regions: selectedRegions, notify: true }),
         loadCosts({ forceRefresh: false }),
+        loadInsights({ regions: selectedRegions }),
       ]);
     } catch (err) {
       setBanner({ type: 'error', message: err.message });
@@ -205,7 +278,16 @@ export default function App() {
   async function handleChangeRegions(nextRegions) {
     setSelectedRegions(nextRegions);
     setRegionFilter('all');
-    await loadResources({ regions: nextRegions, notify: true });
+    await Promise.all([
+      loadResources({ regions: nextRegions, notify: true }),
+      loadInsights({ regions: nextRegions }),
+    ]);
+  }
+
+  function handleToggleExcludeCredits(nextValue) {
+    setExcludeCredits(nextValue);
+    loadCosts({ forceRefresh: false, nextExcludeCredits: nextValue });
+    loadInsights({ regions: selectedRegions, nextExcludeCredits: nextValue });
   }
 
   async function handleConfirmAction(resource, action) {
@@ -247,63 +329,77 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="min-h-screen text-zinc-100">
       <HeaderBar
         demoMode={demoMode}
         credentials={credentials}
         modeSwitching={modeSwitching}
         onToggleMode={handleToggleMode}
         sseStatus={sseStatus}
-        lastSyncedAt={lastSyncedAt}
+        secondsAgo={secondsAgo}
         availableRegions={availableRegions}
         selectedRegions={selectedRegions}
         onChangeRegions={handleChangeRegions}
+        accountFilter={accountFilter}
+        onChangeAccountFilter={setAccountFilter}
+        availableEnvs={availableEnvs}
         refreshing={loadingResources}
-        onRefresh={() => loadResources({ regions: selectedRegions, notify: true })}
+        onRefresh={() =>
+          Promise.all([
+            loadResources({ regions: selectedRegions, notify: true }),
+            loadInsights({ regions: selectedRegions }),
+          ])
+        }
         exporting={exporting}
         onExport={handleExport}
+        onOpenCommandPalette={() => setCommandOpen(true)}
+        activeView={activeView}
+        onChangeView={setActiveView}
+        learningStatus={learningStatus}
+        onJumpToAi={() => {
+          setActiveView('command-center');
+          setTimeout(() => document.getElementById('ai-copilot')?.scrollIntoView({ behavior: 'smooth' }), 60);
+        }}
       />
 
-      <main className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6">
-        {/* Mode / Credential Status Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-900/50 px-4 py-2.5 text-xs">
-          <div className="flex items-center gap-2">
+      <main className="mx-auto max-w-[1520px] space-y-5 px-4 py-5 sm:px-6">
+        <div className="cp-card flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-2 text-xs">
+          <div className="flex items-center gap-2.5">
             <span
               className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold ${
                 demoMode
-                  ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30'
-                  : 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
+                  ? 'bg-[#FF9900]/15 text-[#FF9900] ring-1 ring-[#FF9900]/30'
+                  : 'bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30'
               }`}
             >
               {demoMode ? 'DEMO_MODE=true' : 'LIVE AWS'}
             </span>
-            <span className="text-slate-300">
+            <span className="text-zinc-400">
               {demoMode
-                ? 'Serving simulated AWS inventory and Cost Explorer analytics. Toggle "Live AWS" above once local credentials are configured.'
+                ? 'Simulated AWS Organization preview. Toggle "Live AWS" above to connect local credentials.'
                 : `Account ${credentials?.accountId || 'Connected'} · ${credentials?.source || 'SDK Default Chain'}`}
             </span>
           </div>
           {credentials && (
-            <span className="font-mono text-[11px] text-slate-400">
+            <span className="font-mono text-[11px] text-zinc-400">
               SDK Chain:{' '}
               {credentials.detected
-                ? `Detected (${credentials.accountId})`
+                ? `Verified (${credentials.accountId})`
                 : 'No local AWS credentials detected'}
             </span>
           )}
         </div>
 
-        {/* Dismissible Notification Banner */}
         {banner && (
           <div
             className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
               banner.type === 'error'
-                ? 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+                ? 'border-rose-500/30 bg-rose-500/10 text-rose-400'
                 : banner.type === 'success'
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
                   : banner.type === 'warning'
-                    ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
-                    : 'border-indigo-500/30 bg-indigo-500/10 text-indigo-200'
+                    ? 'border-amber-500/30 bg-amber-500/10 text-amber-400'
+                    : 'border-[#FF9900]/30 bg-[#FF9900]/10 text-[#FF9900]'
             }`}
           >
             <div className="flex items-center gap-2">
@@ -326,43 +422,130 @@ export default function App() {
           </div>
         )}
 
-        <KpiCards
-          costs={costs}
-          resources={resources}
-          selectedRegions={selectedRegions}
-          refreshingCosts={refreshingCosts}
-          onForceRefreshCosts={() => loadCosts({ forceRefresh: true })}
-        />
+        {activeView === 'learning-center' ? (
+          <AwsLearningCenter
+            initialStatus={learningStatus}
+            onStatusChange={setLearningStatus}
+          />
+        ) : (
+          <>
+            <KpiCards
+              costs={costs}
+              resources={scopedResources}
+              selectedRegions={selectedRegions}
+              refreshingCosts={refreshingCosts}
+              onForceRefreshCosts={() => {
+                loadCosts({ forceRefresh: true });
+                loadInsights({ regions: selectedRegions });
+              }}
+            />
 
-        <CostCharts
-          costs={costs}
-          activeServiceFilter={serviceFilter}
-          onSelectServiceFilter={setServiceFilter}
-        />
+            <CostCharts
+              costs={costs}
+              insights={insights}
+              resources={scopedResources}
+              excludeCredits={excludeCredits}
+              onToggleExcludeCredits={handleToggleExcludeCredits}
+              activeServiceFilter={serviceFilter}
+              onSelectServiceFilter={setServiceFilter}
+            />
 
-        <ResourceTable
-          resources={resources}
-          loading={loadingResources}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          serviceFilter={serviceFilter}
-          onServiceFilterChange={setServiceFilter}
-          statusFilter={statusFilter}
-          onStatusFilterChange={setStatusFilter}
-          regionFilter={regionFilter}
-          onRegionFilterChange={setRegionFilter}
-          onOpenActionModal={(resource, action) => setModalState({ resource, action })}
-        />
+            <AiInsightsPanel
+              insights={insights}
+              resources={scopedResources}
+              selectedRegions={selectedRegions}
+              excludeCredits={excludeCredits}
+              onInspectResource={(resource) => setInspectedResource(resource)}
+            />
 
-        <EventStream events={events} />
+            <ResourceTable
+              resources={scopedResources}
+              loading={loadingResources}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              serviceFilter={serviceFilter}
+              onServiceFilterChange={setServiceFilter}
+              statusFilter={statusFilter}
+              onStatusFilterChange={setStatusFilter}
+              regionFilter={regionFilter}
+              onRegionFilterChange={setRegionFilter}
+              quickFilter={quickFilter}
+              onQuickFilterChange={setQuickFilter}
+              onOpenActionModal={(resource, action) => setModalState({ resource, action })}
+              onInspectResource={(resource) => setInspectedResource(resource)}
+            />
+
+            <EventStream events={events} onClear={() => setEvents([])} />
+          </>
+        )}
       </main>
+
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        resources={scopedResources}
+        demoMode={demoMode}
+        onInspectResource={(resource) => {
+          setActiveView('command-center');
+          setInspectedResource(resource);
+        }}
+        onFilterService={(svc) => {
+          setActiveView('command-center');
+          setServiceFilter(svc);
+        }}
+        onToggleMode={handleToggleMode}
+        onRefresh={() =>
+          Promise.all([
+            loadResources({ regions: selectedRegions, notify: true }),
+            loadInsights({ regions: selectedRegions }),
+          ])
+        }
+        onExport={handleExport}
+        onJumpToAi={() => {
+          setActiveView('command-center');
+          setTimeout(() => document.getElementById('ai-copilot')?.scrollIntoView({ behavior: 'smooth' }), 60);
+        }}
+        onOpenLearningCenter={() => setActiveView('learning-center')}
+      />
+
+      <ResourceDrawer
+        resource={inspectedResource}
+        demoMode={demoMode}
+        events={events}
+        onClose={() => setInspectedResource(null)}
+        onOpenActionModal={(resource, action) => setModalState({ resource, action })}
+      />
 
       <ActionModal
         modalState={modalState}
+        demoMode={demoMode}
         submitting={actionSubmitting}
         onClose={() => setModalState(null)}
         onConfirm={handleConfirmAction}
       />
+
+      {toasts.length > 0 && (
+        <div className="fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2">
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className="cp-card flex items-start justify-between gap-2 rounded-xl border-emerald-500/40 px-3.5 py-2.5 text-xs shadow-2xl"
+            >
+              <div>
+                <div className="font-semibold text-emerald-400">{t.title}</div>
+                <div className="mt-0.5 font-mono text-[11px] text-zinc-400">{t.detail}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
+                className="text-zinc-400 hover:text-zinc-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

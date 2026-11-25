@@ -31,9 +31,27 @@ export function fetchResources({ regions = [], services = [], search = '', statu
   return requestJson(`/api/resources${qs ? `?${qs}` : ''}`);
 }
 
-export function fetchCosts({ forceRefresh = false } = {}) {
-  const qs = forceRefresh ? '?forceRefresh=true' : '';
-  return requestJson(`/api/costs${qs}`);
+export function fetchCosts({ forceRefresh = false, excludeCredits = true } = {}) {
+  const params = new URLSearchParams();
+  if (forceRefresh) params.set('forceRefresh', 'true');
+  params.set('excludeCredits', String(Boolean(excludeCredits)));
+  const qs = params.toString();
+  return requestJson(`/api/costs${qs ? `?${qs}` : ''}`);
+}
+
+export function fetchInsights({ regions = [], excludeCredits = true } = {}) {
+  const params = new URLSearchParams();
+  if (regions.length > 0) params.set('regions', regions.join(','));
+  params.set('excludeCredits', String(Boolean(excludeCredits)));
+  const qs = params.toString();
+  return requestJson(`/api/insights${qs ? `?${qs}` : ''}`);
+}
+
+export function askFinOpsAi({ prompt, regions = [], excludeCredits = true }) {
+  return requestJson('/api/ai/ask', {
+    method: 'POST',
+    body: JSON.stringify({ prompt, regions, excludeCredits }),
+  });
 }
 
 export function triggerResourceAction({ service, id, action, region }) {
@@ -52,6 +70,29 @@ export function setAppMode(demoMode) {
 
 export function fetchRecentEvents() {
   return requestJson('/api/events/recent');
+}
+
+export function fetchLearningStatus() {
+  return requestJson('/api/learning/status');
+}
+
+export function reloadLearningEnv() {
+  return requestJson('/api/learning/reload-env', { method: 'POST' });
+}
+
+export function fetchLearningTopics({ q = '', category = 'all' } = {}) {
+  const params = new URLSearchParams();
+  if (q) params.set('q', q);
+  if (category && category !== 'all') params.set('category', category);
+  const qs = params.toString();
+  return requestJson(`/api/learning/topics${qs ? `?${qs}` : ''}`);
+}
+
+export function askLearningAssistant({ prompt, history = [] }) {
+  return requestJson('/api/learning/ask', {
+    method: 'POST',
+    body: JSON.stringify({ prompt, history }),
+  });
 }
 
 export function buildExportUrl({ format = 'csv', regions = [], services = [], search = '', status = '' } = {}) {

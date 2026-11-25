@@ -1,3 +1,4 @@
+import dns from 'node:dns';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -5,12 +6,17 @@ import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
 
+// Avoid Windows Node 22 IPv6/IPv4 dual-stack stalls on cold AWS SDK STS/SSO requests
+dns.setDefaultResultOrder('ipv4first');
+
 import { detectAwsCredentials, clearCredentialCache } from './core/awsCredentials.js';
 import { sseEmitter as defaultSseEmitter } from './core/sseEmitter.js';
 import { costService as defaultCostService } from './core/costService.js';
 import { mockStore as defaultMockStore } from './core/demoData.js';
 import { pluginRegistry as defaultPluginRegistry } from './core/pluginRegistry.js';
 import { formatResourcesCsv } from './core/exportFormatter.js';
+import { buildFinOpsInsights, answerFinOpsQuestion } from './core/aiAdvisor.js';
+import { defaultLearningService } from './core/learningCenter.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -77,6 +83,7 @@ export async function createApp({
   sseEmitter = defaultSseEmitter,
   mockStore = defaultMockStore,
   credentialDetector = detectAwsCredentials,
+  learningService = defaultLearningService,
 } = {}) {
   await pluginRegistry.loadPlugins();
 
@@ -94,23 +101,49 @@ export async function createApp({
 
   const state = {
     demoMode: initialDemoMode,
+    inventoryCache: new Map(),
   };
+
+  async function getCachedInventory({ regions, services = [], forceRefresh = false }) {
+    const key = `${state.demoMode ? 'demo' : 'live'}:${regions.slice().sort().join(',')}:${services.slice().sort().join(',')}`;
+    const existing = state.inventoryCache.get(key);
+    if (!forceRefresh && existing && existing.expiresAt > Date.now()) {
+      return existing.value;
+    }
+    const value = await pluginRegistry.listAllResources({
+      regions,
+      services,
+      demoMode: state.demoMode,
+      mockStore,
+    });
+    state.inventoryCache.set(key, { value, expiresAt: Date.now() + 45_000 });
+    return value;
+  }
 
   app.get('/api/health', async (_req, res) => {
     const credentials = await credentialDetector();
     res.json({
       status: 'ok',
+      app: 'CloudPulse',
       demoMode: state.demoMode,
       credentials,
       plugins: pluginRegistry.getPlugins(),
       defaultRegions: activeDefaultRegions,
       availableRegions: Array.from(new Set([...activeDefaultRegions, ...DEFAULT_REGIONS])),
       sseClients: sseEmitter.getClientCount(),
+      learningCenterLlm: learningService.getStatus(),
       timestamp: new Date().toISOString(),
     });
   });
 
   app.get('/api/events', (req, res) => {
+    sseEmitter.addClient(req, res, {
+      demoMode: state.demoMode,
+      plugins: pluginRegistry.getPlugins().map((p) => p.id),
+    });
+  });
+
+  app.get('/api/stream', (req, res) => {
     sseEmitter.addClient(req, res, {
       demoMode: state.demoMode,
       plugins: pluginRegistry.getPlugins().map((p) => p.id),
@@ -145,6 +178,7 @@ export async function createApp({
       }
 
       state.demoMode = requestedDemo;
+      state.inventoryCache.clear();
       sseEmitter.emit('mode:changed', {
         demoMode: state.demoMode,
         accountId: credentials.accountId,
@@ -166,11 +200,10 @@ export async function createApp({
       const services = parseCommaList(req.query.services);
       const effectiveRegions = regions.length > 0 ? regions : activeDefaultRegions;
 
-      const { resources: rawResources, errors } = await pluginRegistry.listAllResources({
+      const { resources: rawResources, errors } = await getCachedInventory({
         regions: effectiveRegions,
         services,
-        demoMode: state.demoMode,
-        mockStore,
+        forceRefresh: req.query.notify === 'true',
       });
 
       const filtered = filterResources(rawResources, {
@@ -223,6 +256,7 @@ export async function createApp({
         mockStore,
         sseEmitter,
       });
+      state.inventoryCache.clear();
 
       res.status(202).json({
         accepted: true,
@@ -238,17 +272,148 @@ export async function createApp({
   app.get('/api/costs', async (req, res, next) => {
     try {
       const forceRefresh = req.query.forceRefresh === 'true';
+      const excludeCredits =
+        req.query.excludeCredits !== undefined
+          ? req.query.excludeCredits === 'true'
+          : process.env.COST_EXCLUDE_CREDITS !== 'false';
       const credentials = state.demoMode ? { accountId: 'demo' } : await credentialDetector();
       const costs = await costService.getCosts({
         demoMode: state.demoMode,
         accountId: credentials.accountId || 'default',
         forceRefresh,
+        excludeCredits,
       });
       res.json({
         ...costs,
         demoMode: state.demoMode,
       });
     } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/insights', async (req, res, next) => {
+    try {
+      const regions = parseCommaList(req.query.regions);
+      const effectiveRegions = regions.length > 0 ? regions : activeDefaultRegions;
+      const excludeCredits =
+        req.query.excludeCredits !== undefined
+          ? req.query.excludeCredits === 'true'
+          : process.env.COST_EXCLUDE_CREDITS !== 'false';
+      const credentials = state.demoMode ? { accountId: 'demo' } : await credentialDetector();
+
+      const [{ resources }, costData] = await Promise.all([
+        getCachedInventory({ regions: effectiveRegions }),
+        costService
+          .getCosts({
+            demoMode: state.demoMode,
+            accountId: credentials.accountId || 'default',
+            excludeCredits,
+          })
+          .catch(() => null),
+      ]);
+
+      res.json({
+        ...buildFinOpsInsights({ resources, costData }),
+        demoMode: state.demoMode,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/ai/ask', async (req, res, next) => {
+    try {
+      const prompt = req.body?.prompt;
+      if (!prompt || typeof prompt !== 'string') {
+        return res.status(400).json({ error: 'Prompt string is required.' });
+      }
+      const regions = parseCommaList(req.body?.regions?.join?.(',') || '');
+      const effectiveRegions = regions.length > 0 ? regions : activeDefaultRegions;
+      const excludeCredits =
+        req.body?.excludeCredits !== undefined
+          ? Boolean(req.body.excludeCredits)
+          : process.env.COST_EXCLUDE_CREDITS !== 'false';
+      const credentials = state.demoMode ? { accountId: 'demo' } : await credentialDetector();
+
+      const [{ resources }, costData] = await Promise.all([
+        getCachedInventory({ regions: effectiveRegions }),
+        costService
+          .getCosts({
+            demoMode: state.demoMode,
+            accountId: credentials.accountId || 'default',
+            excludeCredits,
+          })
+          .catch(() => null),
+      ]);
+
+      const reply = await answerFinOpsQuestion({ prompt, resources, costData });
+      res.json(reply);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/learning/status', (_req, res) => {
+    res.json(learningService.getStatus());
+  });
+
+  app.post('/api/learning/reload-env', (_req, res) => {
+    if (learningService === defaultLearningService && fs.existsSync(rootEnv)) {
+      const parsed = dotenv.parse(fs.readFileSync(rootEnv, 'utf8'));
+      const llmKeys = [
+        'OPENAI_API_KEY',
+        'OPENAI_MODEL',
+        'OPENAI_BASE_URL',
+        'ANTHROPIC_API_KEY',
+        'ANTHROPIC_MODEL',
+        'GEMINI_API_KEY',
+        'GOOGLE_API_KEY',
+        'GEMINI_MODEL',
+        'LLM_API_KEY',
+        'LLM_BASE_URL',
+        'LLM_MODEL',
+        'LLM_PROVIDER',
+        'LLM_ENABLED',
+        'LEARNING_CENTER_LLM_ENABLED',
+      ];
+      for (const key of llmKeys) {
+        if (parsed[key] !== undefined && parsed[key] !== '') {
+          process.env[key] = parsed[key];
+        } else {
+          delete process.env[key];
+        }
+      }
+    }
+    res.json(learningService.getStatus());
+  });
+
+  app.get('/api/learning/topics', (req, res) => {
+    const result = learningService.listTopics({
+      q: req.query.q || '',
+      category: req.query.category || 'all',
+    });
+    res.json({
+      ...result,
+      llmStatus: learningService.getStatus(),
+    });
+  });
+
+  app.post('/api/learning/ask', async (req, res, next) => {
+    try {
+      const prompt = req.body?.prompt;
+      const history = req.body?.history || [];
+      const reply = await learningService.ask({ prompt, history });
+      res.json(reply);
+    } catch (err) {
+      if (err.requiresApiKey) {
+        return res.status(err.statusCode || 503).json({
+          error: err.message,
+          code: err.code || 'LLM_API_KEY_REQUIRED',
+          requiresApiKey: true,
+          llmStatus: err.status || learningService.getStatus(),
+        });
+      }
       next(err);
     }
   });
@@ -310,6 +475,15 @@ export async function createApp({
     }
   });
 
+  const frontendDistDir = path.resolve(__dirname, '../frontend/dist');
+  const frontendIndexHtml = path.join(frontendDistDir, 'index.html');
+  if (fs.existsSync(frontendIndexHtml)) {
+    app.use(express.static(frontendDistDir));
+    app.get(/^\/(?!api\/).*/, (_req, res) => {
+      res.sendFile(frontendIndexHtml);
+    });
+  }
+
   app.use((err, _req, res, _next) => {
     const statusCode = err.statusCode || 500;
     res.status(statusCode).json({
@@ -331,5 +505,7 @@ if (isMainModule) {
     console.log(
       `[aws-manager-backend] Listening on http://localhost:${port} (DEMO_MODE=${process.env.DEMO_MODE !== 'false'})`
     );
+    // Warm credential chain cache in background so initial /api/health returns immediately
+    detectAwsCredentials().catch(() => {});
   });
 }
