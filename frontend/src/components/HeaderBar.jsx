@@ -141,8 +141,8 @@ export default function HeaderBar({
     <header className="sticky top-0 z-30 border-b border-[var(--cp-border)] bg-[#09090B]/95 backdrop-blur-md">
       <div className="h-[2px] w-full bg-gradient-to-r from-[#FF9900] via-[#FFB84D] to-[#252F3E]" />
       <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6 min-[1380px]:flex-nowrap">
-        {/* Left: CloudPulse AWS Brand + Account/Env Switcher + Regions */}
-        <div className="flex flex-wrap items-center gap-2 min-[1380px]:shrink-0 min-[1380px]:flex-nowrap">
+        {/* Left: CloudPulse Home Logo + Live Indicator + Account/Env Switcher + Regions */}
+        <div className="flex flex-wrap items-center gap-2.5 min-[1380px]:shrink-0 min-[1380px]:flex-nowrap">
           <button
             type="button"
             onClick={() => onChangeView?.('command-center')}
@@ -152,23 +152,25 @@ export default function HeaderBar({
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#FF9900]/50 bg-[#252F3E] shadow-lg shadow-[#FF9900]/10">
               <CloudPulseAwsLogo />
             </div>
-            <div className="shrink-0">
-              <div className="flex items-center gap-1.5">
-                <h1 className="text-base font-extrabold tracking-tight text-white sm:text-lg">
-                  Cloud<span className="text-[#FF9900]">Pulse</span>
-                </h1>
-                <span className="inline-flex items-center gap-1 rounded border border-[#FF9900]/45 bg-[#252F3E] px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-[#FF9900]">
-                  AWS
-                </span>
-                <span className="hidden rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-300 sm:inline-block">
-                  Predixion AI
-                </span>
-              </div>
-              <p className="text-[11px] text-zinc-400">
-                cloudpulse-org · AWS FinOps
-              </p>
-            </div>
+            <h1 className="shrink-0 text-base font-extrabold tracking-tight text-white sm:text-lg">
+              Cloud<span className="text-[#FF9900]">Pulse</span>
+            </h1>
           </button>
+
+          <div
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${sseIndicator.ring}`}
+            title={`Server-Sent Events real-time stream · ${sseIndicator.label}`}
+          >
+            <span className="relative flex h-2 w-2 shrink-0">
+              {sseIndicator.ping && (
+                <span
+                  className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${sseIndicator.dot}`}
+                />
+              )}
+              <span className={`relative inline-flex h-2 w-2 rounded-full ${sseIndicator.dot}`} />
+            </span>
+            <span className="whitespace-nowrap font-mono tabular-nums">{sseIndicator.shortLabel}</span>
+          </div>
 
           <div className={`relative hidden sm:block ${accountOpen ? 'z-50' : 'z-10'}`} ref={accountRef}>
             <button
@@ -313,23 +315,8 @@ export default function HeaderBar({
           </kbd>
         </button>
 
-        {/* Right: SSE Live Indicator, AI Jump, Demo/Live Mode, Refresh, Export */}
+        {/* Right: AI Jump, Demo/Live Mode, Refresh, Export */}
         <div className="flex flex-wrap items-center gap-1.5 min-[1380px]:shrink-0 min-[1380px]:flex-nowrap">
-          <div
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[11px] font-medium ${sseIndicator.ring}`}
-            title={`Server-Sent Events real-time stream · ${sseIndicator.label}`}
-          >
-            <span className="relative flex h-2 w-2 shrink-0">
-              {sseIndicator.ping && (
-                <span
-                  className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${sseIndicator.dot}`}
-                />
-              )}
-              <span className={`relative inline-flex h-2 w-2 rounded-full ${sseIndicator.dot}`} />
-            </span>
-            <span className="whitespace-nowrap font-mono tabular-nums">{sseIndicator.shortLabel}</span>
-          </div>
-
           <button
             type="button"
             onClick={() => onJumpToAi?.()}
