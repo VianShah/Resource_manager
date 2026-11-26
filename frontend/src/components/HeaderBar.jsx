@@ -108,24 +108,28 @@ export default function HeaderBar({
     connected: {
       dot: 'bg-emerald-400',
       ping: true,
+      shortLabel: secondsAgo <= 2 ? 'Live' : `Live · ${secondsAgo}s`,
       label: secondsAgo <= 2 ? 'Live • Updated just now' : `Live • Updated ${secondsAgo}s ago`,
       ring: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400',
     },
     connecting: {
       dot: 'bg-amber-400',
       ping: true,
+      shortLabel: 'Connecting',
       label: 'Connecting...',
       ring: 'border-amber-500/30 bg-amber-500/10 text-amber-400',
     },
     reconnecting: {
       dot: 'bg-rose-400',
       ping: false,
+      shortLabel: 'Retry...',
       label: 'Reconnecting...',
       ring: 'border-rose-500/30 bg-rose-500/10 text-rose-400',
     },
   }[sseStatus] || {
     dot: 'bg-zinc-400',
     ping: false,
+    shortLabel: 'Offline',
     label: 'Offline',
     ring: 'border-zinc-700 bg-zinc-800 text-zinc-300',
   };
@@ -137,20 +141,20 @@ export default function HeaderBar({
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--cp-border)] bg-[#09090B]/95 backdrop-blur-md">
       <div className="h-[2px] w-full bg-gradient-to-r from-[#FF9900] via-[#FFB84D] to-[#252F3E]" />
-      <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+      <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6 xl:flex-nowrap">
         {/* Left: CloudPulse AWS Brand + Account/Env Switcher + Regions */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 xl:shrink-0 xl:flex-nowrap">
           <button
             type="button"
             onClick={() => onChangeView?.('command-center')}
             className="flex items-center gap-2.5 text-left transition hover:opacity-95"
             title="CloudPulse AWS Home"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#FF9900]/50 bg-[#252F3E] shadow-lg shadow-[#FF9900]/10">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#FF9900]/50 bg-[#252F3E] shadow-lg shadow-[#FF9900]/10">
               <CloudPulseAwsLogo />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="shrink-0">
+              <div className="flex items-center gap-1.5">
                 <h1 className="text-base font-extrabold tracking-tight text-white sm:text-lg">
                   Cloud<span className="text-[#FF9900]">Pulse</span>
                 </h1>
@@ -161,17 +165,24 @@ export default function HeaderBar({
                   Predixion AI
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-400">
+              <p className="hidden text-[11px] text-zinc-400 2xl:block">
                 cloudpulse-org · Product-Centric AWS Resource &amp; FinOps Center
+              </p>
+              <p className="text-[11px] text-zinc-400 2xl:hidden">
+                cloudpulse-org · AWS FinOps
               </p>
             </div>
           </button>
 
-          <div className="relative hidden sm:block" ref={accountRef}>
+          <div className={`relative hidden sm:block ${accountOpen ? 'z-50' : 'z-10'}`} ref={accountRef}>
             <button
               type="button"
-              onClick={() => setAccountOpen((v) => !v)}
-              className="cp-subcard inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-[#FF9900]/50"
+              onClick={() => {
+                setRegionOpen(false);
+                setExportOpen(false);
+                setAccountOpen((v) => !v);
+              }}
+              className="cp-subcard inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-[#FF9900]/50"
             >
               <Building2 className="h-3.5 w-3.5 text-[#FF9900]" />
               <span className="font-mono text-[11px]">{activeAccountLabel}</span>
@@ -184,7 +195,7 @@ export default function HeaderBar({
             </button>
 
             {accountOpen && (
-              <div className="cp-card absolute left-0 mt-2 w-60 rounded-xl p-1.5 shadow-2xl">
+              <div className="absolute left-0 z-50 mt-2 w-60 rounded-xl border border-zinc-700/90 bg-[#111114] p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
                 <div className="border-b border-zinc-800 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                   Account / Environment Scope
                 </div>
@@ -221,10 +232,14 @@ export default function HeaderBar({
             )}
           </div>
 
-          <div className="relative" ref={regionRef}>
+          <div className={`relative ${regionOpen ? 'z-50' : 'z-10'}`} ref={regionRef}>
             <button
               type="button"
-              onClick={() => setRegionOpen((v) => !v)}
+              onClick={() => {
+                setAccountOpen(false);
+                setExportOpen(false);
+                setRegionOpen((v) => !v);
+              }}
               className="cp-subcard inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-[#FF9900]/50"
             >
               <Globe className="h-3.5 w-3.5 text-cyan-400" />
@@ -237,7 +252,7 @@ export default function HeaderBar({
             </button>
 
             {regionOpen && (
-              <div className="cp-card absolute left-0 mt-2 w-64 rounded-xl p-2 shadow-2xl">
+              <div className="absolute left-0 z-50 mt-2 w-64 rounded-xl border border-zinc-700/90 bg-[#111114] p-2 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
                 <div className="mb-2 flex items-center justify-between border-b border-zinc-800 px-2 pb-2">
                   <span className="text-xs font-semibold text-zinc-200">Active AWS Regions</span>
                   <button
@@ -281,23 +296,24 @@ export default function HeaderBar({
         <button
           type="button"
           onClick={onOpenCommandPalette}
-          className="cp-subcard inline-flex items-center gap-2.5 rounded-xl px-3 py-1.5 text-xs text-zinc-400 transition hover:border-[#FF9900]/50 hover:text-zinc-100"
+          className="cp-subcard inline-flex min-w-0 shrink items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs text-zinc-400 transition hover:border-[#FF9900]/50 hover:text-zinc-100"
         >
-          <Search className="h-3.5 w-3.5 text-[#FF9900]" />
-          <span className="hidden lg:inline">Jump to Instance ID, Service, or Command...</span>
+          <Search className="h-3.5 w-3.5 shrink-0 text-[#FF9900]" />
+          <span className="hidden 2xl:inline truncate">Jump to Instance ID, Service, or Command...</span>
+          <span className="hidden lg:inline 2xl:hidden truncate">Search AWS...</span>
           <span className="lg:hidden">Search...</span>
-          <kbd className="rounded border border-zinc-700 bg-[#09090B] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+          <kbd className="shrink-0 rounded border border-zinc-700 bg-[#09090B] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
             Ctrl+K
           </kbd>
         </button>
 
         {/* Right: SSE Live Indicator, AI Jump, Demo/Live Mode, Refresh, Export */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 xl:shrink-0 xl:flex-nowrap">
           <div
-            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-medium ${sseIndicator.ring}`}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[11px] font-medium ${sseIndicator.ring}`}
             title="Server-Sent Events real-time stream"
           >
-            <span className="relative flex h-2 w-2">
+            <span className="relative flex h-2 w-2 shrink-0">
               {sseIndicator.ping && (
                 <span
                   className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${sseIndicator.dot}`}
@@ -305,8 +321,9 @@ export default function HeaderBar({
               )}
               <span className={`relative inline-flex h-2 w-2 rounded-full ${sseIndicator.dot}`} />
             </span>
-            <Radio className="h-3 w-3 opacity-80" />
-            <span className="font-mono tabular-nums">{sseIndicator.label}</span>
+            <Radio className="hidden h-3 w-3 opacity-80 2xl:inline" />
+            <span className="hidden font-mono tabular-nums 2xl:inline">{sseIndicator.label}</span>
+            <span className="font-mono tabular-nums 2xl:hidden">{sseIndicator.shortLabel}</span>
           </div>
 
           <button
@@ -363,11 +380,15 @@ export default function HeaderBar({
             <span className="hidden sm:inline">{refreshing ? 'Syncing...' : 'Refresh'}</span>
           </button>
 
-          <div className="relative" ref={exportRef}>
+          <div className={`relative ${exportOpen ? 'z-50' : 'z-10'}`} ref={exportRef}>
             <button
               type="button"
               disabled={exporting}
-              onClick={() => setExportOpen((v) => !v)}
+              onClick={() => {
+                setAccountOpen(false);
+                setRegionOpen(false);
+                setExportOpen((v) => !v);
+              }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF9900] px-3 py-1.5 text-xs font-bold text-[#252F3E] shadow-sm transition hover:bg-[#ffad33] disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" />
@@ -376,7 +397,7 @@ export default function HeaderBar({
             </button>
 
             {exportOpen && (
-              <div className="cp-card absolute right-0 mt-2 w-44 rounded-xl p-1.5 shadow-2xl">
+              <div className="absolute right-0 z-50 mt-2 w-44 rounded-xl border border-zinc-700/90 bg-[#111114] p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
                 <button
                   type="button"
                   onClick={() => {

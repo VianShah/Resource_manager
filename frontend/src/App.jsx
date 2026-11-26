@@ -1,5 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Copy,
+  FlaskConical,
+  Info,
+  RefreshCw,
+  Terminal,
+  X,
+} from 'lucide-react';
 
 import {
   fetchHealth,
@@ -27,6 +37,68 @@ import EventStream from './components/EventStream.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
 import AwsLearningCenter from './components/AwsLearningCenter.jsx';
 import ProductPortfolioCards from './components/ProductPortfolioCards.jsx';
+
+const SSO_ERROR_RE =
+  /token is expired|sso session|expiredtoken|invalidclienttokenid|credentialsprovidererror|unable to load credentials|could not load credentials/i;
+
+function getSsoLoginCommand(credentials) {
+  const source = String(credentials?.source || '');
+  const match =
+    source.match(/AWS_PROFILE=([A-Za-z0-9._-]+)/i) ||
+    source.match(/profile[:\s(]+([A-Za-z0-9._-]+-\d{12})/i) ||
+    source.match(/\(([^)]+)\)/);
+  const profile = match?.[1]?.trim();
+  if (profile && !/default chain|sdk|environment/i.test(profile)) {
+    return `aws sso login --profile ${profile}`;
+  }
+  return 'aws sso login';
+}
+
+function buildAwsErrorBanner(errors, credentials) {
+  const normalized = (errors || []).filter((e) => e && e.message);
+  if (normalized.length === 0) return null;
+
+  const ssoErrors = normalized.filter((e) => SSO_ERROR_RE.test(String(e.message)));
+  const otherErrors = normalized.filter((e) => !SSO_ERROR_RE.test(String(e.message)));
+
+  if (ssoErrors.length > 0) {
+    const affectedServices = Array.from(
+      new Set(ssoErrors.map((e) => String(e.service || 'AWS').toUpperCase()))
+    );
+    const cliCommand = getSsoLoginCommand(credentials);
+    const extraNote =
+      otherErrors.length > 0
+        ? ` Additional warnings: ${otherErrors
+            .slice(0, 2)
+            .map((e) => `${String(e.service || '').toUpperCase()}: ${e.message}`)
+            .join(' · ')}`
+        : '';
+    return {
+      type: 'warning',
+      ssoExpired: true,
+      services: affectedServices,
+      cliCommand,
+      title: 'AWS SSO Session Expired',
+      message: `Your local AWS SSO token has expired for ${affectedServices.join(', ')}. Refresh your session in a terminal and click Retry, or switch to Demo Mode to explore CloudPulse right away.${extraNote}`,
+    };
+  }
+
+  const deduped = [];
+  const seenMsg = new Set();
+  for (const e of otherErrors) {
+    const key = `${e.service || ''}:${e.message}`;
+    if (!seenMsg.has(key)) {
+      seenMsg.add(key);
+      deduped.push(`${String(e.service || 'AWS').toUpperCase()}: ${e.message}`);
+    }
+  }
+  return {
+    type: 'warning',
+    message: `Partial discovery warning (${deduped.length}): ${deduped.slice(0, 3).join(' · ')}${
+      deduped.length > 3 ? ` (+${deduped.length - 3} more)` : ''
+    }`,
+  };
+}
 
 export default function App() {
   const [activeView, setActiveView] = useState('command-center');
@@ -68,6 +140,7 @@ export default function App() {
   const [inspectedResource, setInspectedResource] = useState(null);
   const [actionSubmitting, setActionSubmitting] = useState(false);
   const [banner, setBanner] = useState(null);
+  const [copiedCli, setCopiedCli] = useState(false);
   const [toasts, setToasts] = useState([]);
 
   // Global Cmd+K / Ctrl+K shortcut opens Command Palette
@@ -119,7 +192,7 @@ export default function App() {
   );
 
   const loadResources = useCallback(
-    async ({ regions = selectedRegions, notify = false } = {}) => {
+    async ({ regions = selectedRegions, notify = false, creds = credentials } = {}) => {
       setLoadingResources(true);
       try {
         const data = await fetchResources({ regions, notify });
@@ -128,24 +201,25 @@ export default function App() {
           setProductSummary((prev) => prev || data.productSummary);
         }
         if (data.meta?.errors?.length > 0) {
-          setBanner({
-            type: 'warning',
-            message: `Partial discovery warning: ${data.meta.errors
-              .map((e) => `${e.service}: ${e.message}`)
-              .join(' | ')}`,
-          });
+          setBanner(buildAwsErrorBanner(data.meta.errors, creds));
+        } else {
+          setBanner((prev) => (prev?.ssoExpired ? null : prev));
         }
       } catch (err) {
-        setBanner({ type: 'error', message: err.message });
+        setBanner(
+          SSO_ERROR_RE.test(String(err.message))
+            ? buildAwsErrorBanner([{ service: 'AWS', message: err.message }], creds)
+            : { type: 'error', message: err.message }
+        );
       } finally {
         setLoadingResources(false);
       }
     },
-    [selectedRegions]
+    [selectedRegions, credentials]
   );
 
   const loadCosts = useCallback(
-    async ({ forceRefresh = false, nextExcludeCredits = excludeCredits } = {}) => {
+    async ({ forceRefresh = false, nextExcludeCredits = excludeCredits, creds = credentials } = {}) => {
       setRefreshingCosts(true);
       try {
         const data = await fetchCosts({
@@ -154,12 +228,29 @@ export default function App() {
         });
         setCosts(data);
       } catch (err) {
-        setBanner({ type: 'error', message: `Cost Explorer: ${err.message}` });
+        if (SSO_ERROR_RE.test(String(err.message))) {
+          setBanner((prev) => {
+            if (prev?.ssoExpired) {
+              const services = Array.from(new Set([...(prev.services || []), 'Cost Explorer']));
+              return {
+                ...prev,
+                services,
+                message: `Your local AWS SSO token has expired for ${services.join(', ')}. Refresh your session in a terminal and click Retry, or switch to Demo Mode to explore CloudPulse right away.`,
+              };
+            }
+            return buildAwsErrorBanner(
+              [{ service: 'Cost Explorer', message: err.message }],
+              creds
+            );
+          });
+        } else {
+          setBanner({ type: 'error', message: `Cost Explorer: ${err.message}` });
+        }
       } finally {
         setRefreshingCosts(false);
       }
     },
-    [excludeCredits]
+    [excludeCredits, credentials]
   );
 
   useEffect(() => {
@@ -185,8 +276,8 @@ export default function App() {
 
         const [recentResp] = await Promise.all([
           fetchRecentEvents().catch(() => ({ events: [] })),
-          loadResources({ regions: initialRegions }),
-          loadCosts({ forceRefresh: false }),
+          loadResources({ regions: initialRegions, creds: health.credentials || null }),
+          loadCosts({ forceRefresh: false, creds: health.credentials || null }),
           loadInsights({ regions: initialRegions }),
           loadProducts({ regions: initialRegions }),
         ]);
@@ -405,6 +496,7 @@ export default function App() {
         onRefresh={() =>
           Promise.all([
             loadResources({ regions: selectedRegions, notify: true }),
+            loadCosts({ forceRefresh: false }),
             loadInsights({ regions: selectedRegions }),
             loadProducts({ regions: selectedRegions }),
           ])
@@ -451,30 +543,92 @@ export default function App() {
 
         {banner && (
           <div
-            className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
+            className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
               banner.type === 'error'
-                ? 'border-rose-500/30 bg-rose-500/10 text-rose-400'
+                ? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
                 : banner.type === 'success'
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                   : banner.type === 'warning'
-                    ? 'border-amber-500/30 bg-amber-500/10 text-amber-400'
+                    ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
                     : 'border-[#FF9900]/30 bg-[#FF9900]/10 text-[#FF9900]'
             }`}
           >
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-start gap-2.5">
               {banner.type === 'success' ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
               ) : banner.type === 'info' ? (
-                <Info className="h-4 w-4 shrink-0" />
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#FF9900]" />
               ) : (
-                <AlertCircle className="h-4 w-4 shrink-0" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
               )}
-              <span>{banner.message}</span>
+              <div className="min-w-0 flex-1 space-y-2">
+                {banner.title && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-white">{banner.title}</span>
+                    {banner.services?.length > 0 && (
+                      <span className="rounded border border-amber-500/30 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+                        {banner.services.join(' · ')}
+                      </span>
+                    )}
+                  </div>
+                )}
+                <p className="leading-relaxed">{banner.message}</p>
+                {banner.ssoExpired && (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(banner.cliCommand);
+                        setCopiedCli(true);
+                        setTimeout(() => setCopiedCli(false), 1800);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-[#09090B] px-2.5 py-1 font-mono text-[11px] text-zinc-200 transition hover:border-[#FF9900]/60"
+                      title="Copy AWS SSO login command"
+                    >
+                      <Terminal className="h-3 w-3 text-[#FF9900]" />
+                      <span>{banner.cliCommand}</span>
+                      {copiedCli ? (
+                        <Check className="h-3 w-3 text-emerald-400" />
+                      ) : (
+                        <Copy className="h-3 w-3 text-zinc-400" />
+                      )}
+                    </button>
+                    {!demoMode && (
+                      <button
+                        type="button"
+                        disabled={modeSwitching}
+                        onClick={() => handleToggleMode(true)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF9900] px-2.5 py-1 text-[11px] font-bold text-[#252F3E] transition hover:bg-[#ffad33] disabled:opacity-50"
+                      >
+                        <FlaskConical className="h-3 w-3" />
+                        <span>Switch to Demo Mode</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={loadingResources}
+                      onClick={() =>
+                        Promise.all([
+                          loadResources({ regions: selectedRegions, notify: true }),
+                          loadCosts({ forceRefresh: false }),
+                          loadInsights({ regions: selectedRegions }),
+                          loadProducts({ regions: selectedRegions }),
+                        ])
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-zinc-500 disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${loadingResources ? 'animate-spin' : ''}`} />
+                      <span>Retry</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
             <button
               type="button"
               onClick={() => setBanner(null)}
               className="rounded p-0.5 opacity-75 hover:opacity-100"
+              aria-label="Dismiss alert"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -577,6 +731,7 @@ export default function App() {
         onRefresh={() =>
           Promise.all([
             loadResources({ regions: selectedRegions, notify: true }),
+            loadCosts({ forceRefresh: false }),
             loadInsights({ regions: selectedRegions }),
             loadProducts({ regions: selectedRegions }),
           ])
