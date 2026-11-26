@@ -140,9 +140,10 @@ export default function HeaderBar({
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--cp-border)] bg-[#09090B]/95 backdrop-blur-md">
       <div className="h-[2px] w-full bg-gradient-to-r from-[#FF9900] via-[#FFB84D] to-[#252F3E]" />
-      <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6 min-[1380px]:flex-nowrap">
-        {/* Left: CloudPulse Home Logo + Live Indicator + Account/Env Switcher + Regions */}
-        <div className="flex flex-wrap items-center gap-2.5 min-[1380px]:shrink-0 min-[1380px]:flex-nowrap">
+
+      {/* Row 1: CloudPulse Logo + Live Pill (Left) | View Tabs & Environment Status (Right) */}
+      <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => onChangeView?.('command-center')}
@@ -171,6 +172,79 @@ export default function HeaderBar({
             </span>
             <span className="whitespace-nowrap font-mono tabular-nums">{sseIndicator.shortLabel}</span>
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <nav className="flex items-center gap-1.5" aria-label="CloudPulse Views">
+            <button
+              type="button"
+              onClick={() => onChangeView?.('command-center')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${
+                activeView === 'command-center'
+                  ? 'border border-[#FF9900]/50 bg-[#252F3E] text-[#FF9900] shadow-sm'
+                  : 'border border-transparent text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-100'
+              }`}
+            >
+              <LayoutDashboard className="h-3.5 w-3.5" />
+              <span>AWS Command Center</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onChangeView?.('learning-center')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${
+                activeView === 'learning-center'
+                  ? 'border border-[#FF9900]/50 bg-[#252F3E] text-[#FF9900] shadow-sm'
+                  : 'border border-transparent text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-100'
+              }`}
+            >
+              <GraduationCap className="h-3.5 w-3.5" />
+              <span>AWS Learning Center</span>
+              <span
+                className={`ml-0.5 rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
+                  learningStatus?.enabled
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'bg-zinc-800 text-zinc-400'
+                }`}
+              >
+                {learningStatus?.enabled ? 'LLM Ready' : 'Search'}
+              </span>
+            </button>
+          </nav>
+
+          <div className="hidden items-center gap-2 font-mono text-[10px] text-zinc-400 lg:flex">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-semibold ${
+                demoMode
+                  ? 'bg-[#FF9900]/15 text-[#FF9900] ring-1 ring-[#FF9900]/30'
+                  : 'bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30'
+              }`}
+              title={
+                demoMode
+                  ? 'Simulated AWS Organization preview. Switch to Live AWS below to connect local credentials.'
+                  : `Account ${credentials?.accountId || 'Connected'} · ${credentials?.source || 'SDK Default Chain'}`
+              }
+            >
+              {demoMode
+                ? 'DEMO_MODE'
+                : `LIVE AWS · ${credentials?.accountId || 'Connected'}`}
+            </span>
+            <span className="hidden xl:inline">
+              Learning AI:{' '}
+              <strong className={learningStatus?.enabled ? 'text-emerald-400' : 'text-amber-300'}>
+                {learningStatus?.enabled
+                  ? `${learningStatus.provider} (${learningStatus.model})`
+                  : 'Search Mode'}
+              </strong>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Row 2: Account, Regions, Search Palette, AI FinOps, Demo/Live Mode, Refresh & Export */}
+      <div className="border-t border-zinc-800/80 bg-[#252F3E]/25">
+        <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6 lg:flex-nowrap">
+          <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap">
 
           <div className={`relative hidden sm:block ${accountOpen ? 'z-50' : 'z-10'}`} ref={accountRef}>
             <button
@@ -301,14 +375,13 @@ export default function HeaderBar({
         <button
           type="button"
           onClick={onOpenCommandPalette}
-          className="cp-subcard inline-flex shrink-0 items-center justify-between gap-2 overflow-hidden rounded-xl px-3 py-1.5 text-xs text-zinc-400 transition hover:border-[#FF9900]/50 hover:text-zinc-100 lg:w-[196px] 2xl:w-[240px]"
+          className="cp-subcard inline-flex min-w-0 flex-1 items-center justify-between gap-2 overflow-hidden rounded-xl px-3 py-1.5 text-xs text-zinc-400 transition hover:border-[#FF9900]/50 hover:text-zinc-100 lg:max-w-[320px]"
           title="Open Command Palette (Ctrl+K)"
         >
           <span className="flex min-w-0 items-center gap-2">
             <Search className="h-3.5 w-3.5 shrink-0 text-[#FF9900]" />
-            <span className="hidden truncate 2xl:inline">Search resources, IDs...</span>
-            <span className="hidden truncate lg:inline 2xl:hidden">Search AWS...</span>
-            <span className="truncate lg:hidden">Search</span>
+            <span className="hidden truncate sm:inline">Search resources, IDs, services...</span>
+            <span className="truncate sm:hidden">Search...</span>
           </span>
           <kbd className="shrink-0 rounded border border-zinc-700 bg-[#09090B] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
             Ctrl+K
@@ -316,7 +389,7 @@ export default function HeaderBar({
         </button>
 
         {/* Right: AI Jump, Demo/Live Mode, Refresh, Export */}
-        <div className="flex flex-wrap items-center gap-1.5 min-[1380px]:shrink-0 min-[1380px]:flex-nowrap">
+        <div className="flex flex-wrap items-center gap-1.5 lg:shrink-0 lg:flex-nowrap">
           <button
             type="button"
             onClick={() => onJumpToAi?.()}
@@ -415,80 +488,6 @@ export default function HeaderBar({
             )}
           </div>
         </div>
-      </div>
-
-      {/* AWS Navigation Strip: Switch seamlessly between Command Center and AWS Learning Center */}
-      <div className="border-t border-zinc-800/80 bg-[#252F3E]/30">
-        <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-2 px-4 py-1.5 sm:px-6">
-          <nav className="flex items-center gap-1.5" aria-label="CloudPulse Views">
-            <button
-              type="button"
-              onClick={() => onChangeView?.('command-center')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${
-                activeView === 'command-center'
-                  ? 'border border-[#FF9900]/50 bg-[#252F3E] text-[#FF9900] shadow-sm'
-                  : 'border border-transparent text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-100'
-              }`}
-            >
-              <LayoutDashboard className="h-3.5 w-3.5" />
-              <span>AWS Command Center</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onChangeView?.('learning-center')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${
-                activeView === 'learning-center'
-                  ? 'border border-[#FF9900]/50 bg-[#252F3E] text-[#FF9900] shadow-sm'
-                  : 'border border-transparent text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-100'
-              }`}
-            >
-              <GraduationCap className="h-3.5 w-3.5" />
-              <span>AWS Learning Center</span>
-              <span
-                className={`ml-0.5 rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
-                  learningStatus?.enabled
-                    ? 'bg-emerald-500/20 text-emerald-300'
-                    : 'bg-zinc-800 text-zinc-400'
-                }`}
-              >
-                {learningStatus?.enabled ? 'LLM Ready' : 'Search'}
-              </span>
-            </button>
-          </nav>
-
-          <div className="hidden items-center gap-2.5 font-mono text-[10px] text-zinc-400 md:flex">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-semibold ${
-                demoMode
-                  ? 'bg-[#FF9900]/15 text-[#FF9900] ring-1 ring-[#FF9900]/30'
-                  : 'bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30'
-              }`}
-              title={
-                demoMode
-                  ? 'Simulated AWS Organization preview. Switch to Live AWS above to connect local credentials.'
-                  : `Account ${credentials?.accountId || 'Connected'} · ${credentials?.source || 'SDK Default Chain'}`
-              }
-            >
-              {demoMode
-                ? 'DEMO_MODE'
-                : `LIVE AWS · ${credentials?.accountId || 'Connected'}`}
-            </span>
-            {credentials && !demoMode && (
-              <span className="hidden lg:inline text-zinc-400">
-                {credentials.detected ? 'SDK Verified' : 'No Local Credentials'}
-              </span>
-            )}
-            <span className="text-zinc-700">|</span>
-            <span>
-              Learning AI:{' '}
-              <strong className={learningStatus?.enabled ? 'text-emerald-400' : 'text-amber-300'}>
-                {learningStatus?.enabled
-                  ? `${learningStatus.provider} (${learningStatus.model})`
-                  : 'Search Mode'}
-              </strong>
-            </span>
-          </div>
         </div>
       </div>
     </header>
