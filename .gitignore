@@ -3,6 +3,7 @@ backend/node_modules/
 frontend/node_modules/
 frontend/dist/
 .env
+prompts.md
 backend/data/*.json
 *.log
 .DS_Store
