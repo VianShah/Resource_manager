@@ -79,12 +79,12 @@ export default function ProductPortfolioCards({
   return (
     <section id="product-portfolio" className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-baseline gap-2.5">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
             Predixion AI Product Cost Centers
           </h2>
-          <span className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-400">
-            Click any product card to focus entire dashboard
+          <span className="text-[11px] text-zinc-500">
+            Click a card to filter dashboard
           </span>
         </div>
 

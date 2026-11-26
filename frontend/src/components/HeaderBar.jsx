@@ -7,7 +7,6 @@ import {
   ShieldCheck,
   FlaskConical,
   ChevronDown,
-  Radio,
   Search,
   Building2,
   Sparkles,
@@ -141,9 +140,9 @@ export default function HeaderBar({
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--cp-border)] bg-[#09090B]/95 backdrop-blur-md">
       <div className="h-[2px] w-full bg-gradient-to-r from-[#FF9900] via-[#FFB84D] to-[#252F3E]" />
-      <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6 xl:flex-nowrap">
+      <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6 min-[1380px]:flex-nowrap">
         {/* Left: CloudPulse AWS Brand + Account/Env Switcher + Regions */}
-        <div className="flex flex-wrap items-center gap-2 xl:shrink-0 xl:flex-nowrap">
+        <div className="flex flex-wrap items-center gap-2 min-[1380px]:shrink-0 min-[1380px]:flex-nowrap">
           <button
             type="button"
             onClick={() => onChangeView?.('command-center')}
@@ -165,10 +164,7 @@ export default function HeaderBar({
                   Predixion AI
                 </span>
               </div>
-              <p className="hidden text-[11px] text-zinc-400 2xl:block">
-                cloudpulse-org · Product-Centric AWS Resource &amp; FinOps Center
-              </p>
-              <p className="text-[11px] text-zinc-400 2xl:hidden">
+              <p className="text-[11px] text-zinc-400">
                 cloudpulse-org · AWS FinOps
               </p>
             </div>
@@ -195,9 +191,16 @@ export default function HeaderBar({
             </button>
 
             {accountOpen && (
-              <div className="absolute left-0 z-50 mt-2 w-60 rounded-xl border border-zinc-700/90 bg-[#111114] p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
-                <div className="border-b border-zinc-800 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                  Account / Environment Scope
+              <div className="absolute left-0 z-50 mt-2 w-72 rounded-xl border border-zinc-700/90 bg-[#111114] p-2 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
+                <div className="border-b border-zinc-800 px-2 py-1.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Account / Environment Scope
+                  </div>
+                  <div className="mt-1 font-mono text-[10px] text-zinc-400">
+                    {demoMode
+                      ? 'Simulated Organization Sandbox'
+                      : credentials?.source || 'SDK Default Credential Chain'}
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -296,22 +299,25 @@ export default function HeaderBar({
         <button
           type="button"
           onClick={onOpenCommandPalette}
-          className="cp-subcard inline-flex min-w-0 shrink items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs text-zinc-400 transition hover:border-[#FF9900]/50 hover:text-zinc-100"
+          className="cp-subcard inline-flex shrink-0 items-center justify-between gap-2 overflow-hidden rounded-xl px-3 py-1.5 text-xs text-zinc-400 transition hover:border-[#FF9900]/50 hover:text-zinc-100 lg:w-[196px] 2xl:w-[240px]"
+          title="Open Command Palette (Ctrl+K)"
         >
-          <Search className="h-3.5 w-3.5 shrink-0 text-[#FF9900]" />
-          <span className="hidden 2xl:inline truncate">Jump to Instance ID, Service, or Command...</span>
-          <span className="hidden lg:inline 2xl:hidden truncate">Search AWS...</span>
-          <span className="lg:hidden">Search...</span>
+          <span className="flex min-w-0 items-center gap-2">
+            <Search className="h-3.5 w-3.5 shrink-0 text-[#FF9900]" />
+            <span className="hidden truncate 2xl:inline">Search resources, IDs...</span>
+            <span className="hidden truncate lg:inline 2xl:hidden">Search AWS...</span>
+            <span className="truncate lg:hidden">Search</span>
+          </span>
           <kbd className="shrink-0 rounded border border-zinc-700 bg-[#09090B] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
             Ctrl+K
           </kbd>
         </button>
 
         {/* Right: SSE Live Indicator, AI Jump, Demo/Live Mode, Refresh, Export */}
-        <div className="flex flex-wrap items-center gap-1.5 xl:shrink-0 xl:flex-nowrap">
+        <div className="flex flex-wrap items-center gap-1.5 min-[1380px]:shrink-0 min-[1380px]:flex-nowrap">
           <div
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[11px] font-medium ${sseIndicator.ring}`}
-            title="Server-Sent Events real-time stream"
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[11px] font-medium ${sseIndicator.ring}`}
+            title={`Server-Sent Events real-time stream · ${sseIndicator.label}`}
           >
             <span className="relative flex h-2 w-2 shrink-0">
               {sseIndicator.ping && (
@@ -321,9 +327,7 @@ export default function HeaderBar({
               )}
               <span className={`relative inline-flex h-2 w-2 rounded-full ${sseIndicator.dot}`} />
             </span>
-            <Radio className="hidden h-3 w-3 opacity-80 2xl:inline" />
-            <span className="hidden font-mono tabular-nums 2xl:inline">{sseIndicator.label}</span>
-            <span className="font-mono tabular-nums 2xl:hidden">{sseIndicator.shortLabel}</span>
+            <span className="whitespace-nowrap font-mono tabular-nums">{sseIndicator.shortLabel}</span>
           </div>
 
           <button
@@ -466,17 +470,35 @@ export default function HeaderBar({
             </button>
           </nav>
 
-          <div className="hidden items-center gap-3 font-mono text-[10px] text-zinc-400 sm:flex">
-            <span>
-              Brand: <strong className="text-[#FF9900]">CloudPulse AWS</strong>
+          <div className="hidden items-center gap-2.5 font-mono text-[10px] text-zinc-400 md:flex">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-semibold ${
+                demoMode
+                  ? 'bg-[#FF9900]/15 text-[#FF9900] ring-1 ring-[#FF9900]/30'
+                  : 'bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30'
+              }`}
+              title={
+                demoMode
+                  ? 'Simulated AWS Organization preview. Switch to Live AWS above to connect local credentials.'
+                  : `Account ${credentials?.accountId || 'Connected'} · ${credentials?.source || 'SDK Default Chain'}`
+              }
+            >
+              {demoMode
+                ? 'DEMO_MODE'
+                : `LIVE AWS · ${credentials?.accountId || 'Connected'}`}
             </span>
-            <span>·</span>
+            {credentials && !demoMode && (
+              <span className="hidden lg:inline text-zinc-400">
+                {credentials.detected ? 'SDK Verified' : 'No Local Credentials'}
+              </span>
+            )}
+            <span className="text-zinc-700">|</span>
             <span>
               Learning AI:{' '}
               <strong className={learningStatus?.enabled ? 'text-emerald-400' : 'text-amber-300'}>
                 {learningStatus?.enabled
                   ? `${learningStatus.provider} (${learningStatus.model})`
-                  : 'API Key Optional (Required for Chatbot)'}
+                  : 'Search Mode'}
               </strong>
             </span>
           </div>

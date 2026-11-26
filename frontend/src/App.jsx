@@ -513,34 +513,7 @@ export default function App() {
         }}
       />
 
-      <main className="mx-auto max-w-[1520px] space-y-5 px-4 py-5 sm:px-6">
-        <div className="cp-card flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-2 text-xs">
-          <div className="flex items-center gap-2.5">
-            <span
-              className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold ${
-                demoMode
-                  ? 'bg-[#FF9900]/15 text-[#FF9900] ring-1 ring-[#FF9900]/30'
-                  : 'bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30'
-              }`}
-            >
-              {demoMode ? 'DEMO_MODE=true' : 'LIVE AWS'}
-            </span>
-            <span className="text-zinc-400">
-              {demoMode
-                ? 'Simulated AWS Organization preview. Toggle "Live AWS" above to connect local credentials.'
-                : `Account ${credentials?.accountId || 'Connected'} · ${credentials?.source || 'SDK Default Chain'}`}
-            </span>
-          </div>
-          {credentials && (
-            <span className="font-mono text-[11px] text-zinc-400">
-              SDK Chain:{' '}
-              {credentials.detected
-                ? `Verified (${credentials.accountId})`
-                : 'No local AWS credentials detected'}
-            </span>
-          )}
-        </div>
-
+      <main className="mx-auto max-w-[1520px] space-y-5 px-4 py-4 sm:px-6">
         {banner && (
           <div
             className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
