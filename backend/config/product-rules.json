@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "organization": "Predixion AI",
   "defaultProduct": "Extras",
   "tagKeysPriority": [
@@ -9,42 +9,44 @@
     "Application",
     "CostCenter",
     "Service",
-    "Workload"
+    "Role",
+    "Workload",
+    "Name"
   ],
   "products": [
     {
       "id": "LeadX",
-      "name": "LeadX",
+      "name": "LEADX",
       "subtitle": "Automated calling & lead ingestion platform",
       "color": "indigo",
       "accentHex": "#6366F1",
       "tagValues": ["leadx", "lead-x", "lead_x", "cc-leadx", "cc-101"],
-      "namePrefixes": ["leadx-", "leadx_", "lx-"],
+      "namePrefixes": ["leadx-", "leadx_", "lx-", "predixion-leadx", "predixion-preprod-leadx"],
       "keywords": ["leadx", "lead-ingest", "dialer", "outbound-campaign"]
     },
     {
+      "id": "Voiz",
+      "name": "VOIZ",
+      "subtitle": "Conversational & voice AI infrastructure",
+      "color": "violet",
+      "accentHex": "#8B5CF6",
+      "tagValues": ["voiz", "voiz-v2", "voice-ai", "voiceai", "livekit", "cc-voiz", "cc-303"],
+      "namePrefixes": ["voiz-", "voiz_", "vz-", "predixion-voiz", "predixion-preprod-voiz", "predixion-livekit"],
+      "keywords": ["voiz", "livekit", "voice-worker", "asr-", "tts-", "sip-trunk", "realtime-audio"]
+    },
+    {
       "id": "Kollect",
-      "name": "Kollect",
+      "name": "KOLLECT",
       "subtitle": "Collections & recovery product suite",
       "color": "cyan",
       "accentHex": "#06B6D4",
       "tagValues": ["kollect", "collect", "recovery", "cc-kollect", "cc-202"],
-      "namePrefixes": ["kollect-", "kollect_", "kl-"],
-      "keywords": ["kollect", "collection", "recovery-engine", "repayment"]
-    },
-    {
-      "id": "Voiz",
-      "name": "Voiz",
-      "subtitle": "Conversational & voice AI infrastructure",
-      "color": "violet",
-      "accentHex": "#8B5CF6",
-      "tagValues": ["voiz", "voice-ai", "voiceai", "cc-voiz", "cc-303"],
-      "namePrefixes": ["voiz-", "voiz_", "vz-"],
-      "keywords": ["voiz", "voice-worker", "asr-", "tts-", "sip-trunk", "realtime-audio"]
+      "namePrefixes": ["kollect-", "kollect_", "kl-", "predixion-kollect", "predixion-preprod-kollect"],
+      "keywords": ["kollect", "collection", "collections", "recovery-engine", "repayment"]
     },
     {
       "id": "Extras",
-      "name": "Extras",
+      "name": "EXTRAS",
       "subtitle": "Shared infra, networking, staging/dev & untagged resources",
       "color": "amber",
       "accentHex": "#FF9900",

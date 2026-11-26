@@ -22,9 +22,15 @@ const SERVICE_COLORS = ['#FF9900', '#06B6D4', '#10B981', '#8B5CF6', '#EC4899', '
 
 function mapAwsServiceToPluginId(awsServiceName = '') {
   const lower = awsServiceName.toLowerCase();
+  if (lower.includes('container service') || lower === 'ecs') return 'ecs';
+  if (lower.includes('load balancing') || lower === 'elb') return 'elb';
+  if (lower.includes('elasticache')) return 'elasticache';
+  if (lower.includes('dynamodb')) return 'dynamodb';
+  if (lower.includes('bedrock')) return 'bedrock';
+  if (lower.includes('codepipeline')) return 'codepipeline';
   if (lower.includes('ec2')) return 'ec2';
   if (lower.includes('s3')) return 's3';
-  if (lower.includes('rds')) return 'rds';
+  if (lower.includes('rds') || lower.includes('relational database')) return 'rds';
   if (lower.includes('lambda')) return 'lambda';
   return null;
 }
@@ -103,7 +109,7 @@ function DailySpendTooltip({ active, payload, label, chartMode }) {
                   className="h-2 w-2 rounded-full"
                   style={{ backgroundColor: PRODUCT_THEME[prodName]?.hex || '#FF9900' }}
                 />
-                <span>{prodName}</span>
+                <span>{PRODUCT_THEME[prodName]?.label || prodName}</span>
               </span>
               <span className="font-mono tabular-nums text-zinc-100">{formatSignedUsd(amt)}</span>
             </div>
@@ -205,9 +211,13 @@ export default function CostCharts({
   const fleetAnalyticsData = useMemo(() => {
     const map = {
       ec2: { service: 'EC2', active: 0, stopped: 0, monthlyEst: 0 },
+      ecs: { service: 'ECS', active: 0, stopped: 0, monthlyEst: 0 },
       rds: { service: 'RDS', active: 0, stopped: 0, monthlyEst: 0 },
       s3: { service: 'S3', active: 0, stopped: 0, monthlyEst: 0 },
+      elb: { service: 'ELB', active: 0, stopped: 0, monthlyEst: 0 },
       lambda: { service: 'Lambda', active: 0, stopped: 0, monthlyEst: 0 },
+      elasticache: { service: 'ElastiCache', active: 0, stopped: 0, monthlyEst: 0 },
+      ebs: { service: 'EBS', active: 0, stopped: 0, monthlyEst: 0 },
     };
     for (const r of resources) {
       if (!map[r.service]) continue;
@@ -221,7 +231,9 @@ export default function CostCharts({
         (map[r.service].monthlyEst + Number(r.estimatedMonthlyUsd || 0)).toFixed(2)
       );
     }
-    return Object.values(map);
+    return Object.values(map).filter(
+      (m) => ['EC2', 'ECS', 'RDS', 'S3', 'Lambda'].includes(m.service) || m.active + m.stopped > 0
+    );
   }, [resources]);
 
   const serviceDayLookup = useMemo(() => {
@@ -296,9 +308,9 @@ export default function CostCharts({
                 {chartMode === 'forecast'
                   ? 'Actual MTD vs. Future Predicted Trajectory'
                   : chartMode === 'cumulative'
-                    ? `Cumulative Spend Trajectory (${selectedProduct === 'all' ? 'All Products' : selectedProduct})`
+                    ? `Cumulative Spend Trajectory (${selectedProduct === 'all' ? 'All Products' : (PRODUCT_THEME[selectedProduct]?.label || selectedProduct)})`
                     : stackDimension === 'product'
-                      ? `Daily Spend by Product (${selectedProduct === 'all' ? 'LeadX · Kollect · Voiz · Extras' : selectedProduct})`
+                      ? `Daily Spend by Product (${selectedProduct === 'all' ? 'LEADX · VOIZ · KOLLECT · EXTRAS' : (PRODUCT_THEME[selectedProduct]?.label || selectedProduct)})`
                       : 'Daily Spend & Service Trend'}
               </h2>
               <p className="text-xs text-zinc-400">
@@ -561,6 +573,7 @@ export default function CostCharts({
                     {barKeys.map((key, idx) => (
                       <Bar
                         key={key}
+                        name={PRODUCT_THEME[key]?.label || key}
                         dataKey={key}
                         stackId="spend"
                         fill={barColors[idx % barColors.length]}

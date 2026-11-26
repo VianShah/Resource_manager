@@ -100,7 +100,10 @@ export class PluginRegistry {
     });
 
     const wantsSupplemental =
-      services.length === 0 || services.some((s) => ['ecs', 'elb', 'nat'].includes(s));
+      services.length === 0 ||
+      services.some((s) =>
+        ['ecs', 'elb', 'nat', 'elasticache', 'dynamodb', 'ebs', 'bedrock', 'codepipeline'].includes(s)
+      );
     if (wantsSupplemental) {
       try {
         const infra = await listSupplementalInfraResources({ regions, demoMode, mockStore });

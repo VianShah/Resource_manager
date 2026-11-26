@@ -84,9 +84,31 @@ export function enrichResourceWithCost(resource) {
     hourlyUsd = isRunning ? Number(resource.metadata?.hourlyRateUsd || 0.032) : 0;
     monthlyUsd = hourlyUsd * HOURS_PER_MONTH;
   } else if (resource.service === 'ecs') {
-    // ECS Fargate task estimate based on vCPU & Memory or hourly override
-    hourlyUsd = isRunning ? Number(resource.metadata?.hourlyRateUsd || 0.095) : 0;
+    // ECS Fargate estimate: ap-south-1 ~$0.0425/vCPU-hr + $0.00465/GB-hr per running task
+    const vcpu = Number(resource.metadata?.vcpu || 0.5);
+    const memGb = Number(resource.metadata?.memoryGb || 1);
+    const runningTasks = Number(resource.metadata?.runningCount ?? (isRunning ? 1 : 0));
+    const derivedHourly = runningTasks > 0 ? runningTasks * (vcpu * 0.0425 + memGb * 0.00465) : 0;
+    hourlyUsd =
+      resource.metadata?.hourlyRateUsd !== undefined
+        ? isRunning
+          ? Number(resource.metadata.hourlyRateUsd)
+          : 0
+        : derivedHourly;
     monthlyUsd = hourlyUsd * HOURS_PER_MONTH;
+  } else if (resource.service === 'elasticache') {
+    const rate = EC2_HOURLY_USD[String(resource.type || '').replace(/^cache\./, '')] ?? 0.017;
+    hourlyUsd = isRunning ? rate * Number(resource.metadata?.numNodes || 1) : 0;
+    monthlyUsd = hourlyUsd * HOURS_PER_MONTH;
+  } else if (resource.service === 'dynamodb') {
+    monthlyUsd = Number(resource.metadata?.estimatedMonthlyUsd || 0.75);
+    hourlyUsd = monthlyUsd / HOURS_PER_MONTH;
+  } else if (resource.service === 'bedrock') {
+    monthlyUsd = Number(resource.metadata?.estimatedMonthlyUsd || 0);
+    hourlyUsd = monthlyUsd / HOURS_PER_MONTH;
+  } else if (resource.service === 'codepipeline') {
+    monthlyUsd = 1.0;
+    hourlyUsd = monthlyUsd / HOURS_PER_MONTH;
   } else if (resource.service === 'ebs') {
     monthlyUsd = Number(resource.metadata?.sizeGb || 50) * 0.08;
     hourlyUsd = monthlyUsd / HOURS_PER_MONTH;

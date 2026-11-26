@@ -412,7 +412,7 @@ test('ProductClassifier maps LeadX/Kollect/Voiz/Extras and supports Reassign Pro
     const prodData = await prodRes.json();
     assert.deepEqual(
       prodData.products.map((p) => p.id),
-      ['LeadX', 'Kollect', 'Voiz', 'Extras']
+      ['LeadX', 'Voiz', 'Kollect', 'Extras']
     );
     assert.ok(prodData.dailyProductSpend.length >= 1);
     assert.ok(prodData.products.every((p) => p.totalResources >= 1));

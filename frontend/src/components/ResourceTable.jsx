@@ -27,12 +27,17 @@ import { PRODUCT_ORDER, PRODUCT_THEME, ProductBadge } from './ProductPortfolioCa
 
 const SERVICE_META = {
   ec2: { label: 'EC2', icon: Server, badge: 'bg-[#FF9900]/15 text-[#FF9900] border-[#FF9900]/30' },
+  ecs: { label: 'ECS', icon: Boxes, badge: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' },
   s3: { label: 'S3', icon: HardDrive, badge: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
   rds: { label: 'RDS', icon: Database, badge: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30' },
   lambda: { label: 'Lambda', icon: Zap, badge: 'bg-violet-500/15 text-violet-400 border-violet-500/30' },
-  ecs: { label: 'ECS', icon: Boxes, badge: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' },
   elb: { label: 'ELB', icon: Share2, badge: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
   nat: { label: 'NAT', icon: Network, badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+  elasticache: { label: 'ElastiCache', icon: Database, badge: 'bg-rose-500/15 text-rose-300 border-rose-500/30' },
+  dynamodb: { label: 'DynamoDB', icon: Database, badge: 'bg-blue-500/15 text-blue-300 border-blue-500/30' },
+  ebs: { label: 'EBS', icon: HardDrive, badge: 'bg-zinc-500/15 text-zinc-300 border-zinc-500/30' },
+  bedrock: { label: 'Bedrock', icon: Zap, badge: 'bg-purple-500/15 text-purple-300 border-purple-500/30' },
+  codepipeline: { label: 'Pipeline', icon: Layers, badge: 'bg-teal-500/15 text-teal-300 border-teal-500/30' },
 };
 
 const TRANSITIONAL_STATES = new Set([
@@ -143,15 +148,37 @@ export default function ResourceTable({
   }, []);
 
   const serviceCounts = useMemo(() => {
-    const counts = { all: resources.length, ec2: 0, s3: 0, rds: 0, lambda: 0, ecs: 0, nat: 0, elb: 0 };
+    const counts = {
+      all: resources.length,
+      ec2: 0,
+      ecs: 0,
+      s3: 0,
+      rds: 0,
+      lambda: 0,
+      elb: 0,
+      nat: 0,
+      elasticache: 0,
+      dynamodb: 0,
+      ebs: 0,
+      bedrock: 0,
+      codepipeline: 0,
+    };
     for (const r of resources) {
       counts[r.service] = (counts[r.service] || 0) + 1;
     }
     return counts;
   }, [resources]);
 
+  const visibleServicesFilter = useMemo(() => {
+    const core = ['all', 'ec2', 'ecs', 'rds', 's3', 'lambda'];
+    const extra = ['elb', 'nat', 'elasticache', 'dynamodb', 'ebs', 'bedrock', 'codepipeline'].filter(
+      (s) => (serviceCounts[s] || 0) > 0 || serviceFilter === s
+    );
+    return [...core, ...extra];
+  }, [serviceCounts, serviceFilter]);
+
   const productCounts = useMemo(() => {
-    const counts = { all: resources.length, LeadX: 0, Kollect: 0, Voiz: 0, Extras: 0 };
+    const counts = { all: resources.length, LeadX: 0, Voiz: 0, Kollect: 0, Extras: 0 };
     for (const r of resources) {
       const pid = PRODUCT_ORDER.includes(r.product) ? r.product : 'Extras';
       counts[pid] = (counts[pid] || 0) + 1;
@@ -367,6 +394,7 @@ export default function ResourceTable({
             <div className="cp-subcard flex flex-wrap items-center gap-1 rounded-xl p-1">
               {['all', ...PRODUCT_ORDER].map((prod) => {
                 const active = productFilter === prod;
+                const label = prod === 'all' ? 'All Products' : PRODUCT_THEME[prod]?.label || prod;
                 return (
                   <button
                     key={prod}
@@ -378,7 +406,7 @@ export default function ResourceTable({
                         : 'text-[var(--cp-muted)] hover:text-[var(--cp-text)]'
                     }`}
                   >
-                    <span>{prod === 'all' ? 'All Products' : prod}</span>
+                    <span>{label}</span>
                     <span className="font-mono text-[10px] opacity-80">{productCounts[prod] ?? 0}</span>
                   </button>
                 );
@@ -387,7 +415,7 @@ export default function ResourceTable({
           )}
 
           <div className="cp-subcard flex flex-wrap items-center gap-1 rounded-xl p-1">
-            {['all', 'ec2', 's3', 'rds', 'lambda', 'ecs', 'nat', 'elb'].map((svc) => {
+            {visibleServicesFilter.map((svc) => {
               const active = serviceFilter === svc;
               const label = svc === 'all' ? 'All Services' : SERVICE_META[svc]?.label || svc.toUpperCase();
               return (
@@ -727,7 +755,7 @@ export default function ResourceTable({
                                 onChange={(e) => handleInlineReassign(item, e.target.value)}
                                 title={
                                   itemProduct === 'Extras'
-                                    ? 'Reassign Extras resource to LeadX, Kollect, or Voiz'
+                                    ? 'Reassign Extras resource to LEADX, VOIZ, or KOLLECT'
                                     : 'Reassign Product Tag'
                                 }
                                 aria-label={`Reassign product for ${item.name}`}
@@ -737,13 +765,16 @@ export default function ResourceTable({
                                     : 'cp-subcard text-zinc-300 hover:border-zinc-600'
                                 }`}
                               >
-                                {PRODUCT_ORDER.map((prod) => (
-                                  <option key={prod} value={prod} className="bg-[#111114] text-zinc-100">
-                                    {itemProduct === 'Extras' && prod !== 'Extras'
-                                      ? `-> ${prod}`
-                                      : prod}
-                                  </option>
-                                ))}
+                                {PRODUCT_ORDER.map((prod) => {
+                                  const label = PRODUCT_THEME[prod]?.label || prod;
+                                  return (
+                                    <option key={prod} value={prod} className="bg-[#111114] text-zinc-100">
+                                      {itemProduct === 'Extras' && prod !== 'Extras'
+                                        ? `-> ${label}`
+                                        : label}
+                                    </option>
+                                  );
+                                })}
                               </select>
                             )}
                           </div>

@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_RULES_PATH = path.resolve(__dirname, '../config/product-rules.json');
 const DEFAULT_OVERRIDES_PATH = path.resolve(__dirname, '../data/product-overrides.json');
 
-export const VALID_PRODUCTS = ['LeadX', 'Kollect', 'Voiz', 'Extras'];
+export const VALID_PRODUCTS = ['LeadX', 'Voiz', 'Kollect', 'Extras'];
 
 function loadRulesSync(rulesPath = DEFAULT_RULES_PATH) {
   const raw = fs.readFileSync(rulesPath, 'utf8');
@@ -99,6 +99,7 @@ export class ProductClassifier {
     const key = resourceKey(resource);
     const defaultProduct = this.rules.defaultProduct || 'Extras';
     const coreProducts = (this.rules.products || []).filter((p) => p.id !== defaultProduct);
+    const fallbackProducts = (this.rules.products || []).filter((p) => p.id === defaultProduct);
 
     // Priority 0: Explicit manual override recorded via dashboard "Reassign Product"
     const override = this.overrides[key];
@@ -112,42 +113,53 @@ export class ProductClassifier {
       };
     }
 
-    // Priority 1: AWS Tags (Product, Project, App, Application, CostCenter, Service, Workload)
+    // Helper: checks AWS tags against a given list of product rules in tag-priority order
     const tagEntries = Object.entries(tags).map(([k, v]) => [
       String(k),
       String(v || '').trim().toLowerCase(),
     ]);
-    for (const tagKey of this.rules.tagKeysPriority || ['Product', 'Project', 'App', 'CostCenter']) {
-      const matchedEntry = tagEntries.find(([k]) => k.toLowerCase() === tagKey.toLowerCase());
-      if (!matchedEntry || !matchedEntry[1]) continue;
+    const findTagMatch = (productsList) => {
+      for (const tagKey of this.rules.tagKeysPriority || ['Product', 'Project', 'App', 'CostCenter']) {
+        const matchedEntry = tagEntries.find(([k]) => k.toLowerCase() === tagKey.toLowerCase());
+        if (!matchedEntry || !matchedEntry[1]) continue;
 
-      const rawVal = matchedEntry[1];
-      for (const prod of this.rules.products || []) {
-        const directMatch =
-          prod.id.toLowerCase() === rawVal ||
-          (prod.tagValues || []).some((tv) => rawVal === tv.toLowerCase() || rawVal.includes(tv.toLowerCase()));
-        if (directMatch) {
-          return {
-            ...resource,
-            product: prod.id,
-            productColor: prod.color,
-            classificationSource: `tag:${matchedEntry[0]}`,
-          };
+        const rawVal = matchedEntry[1];
+        for (const prod of productsList) {
+          const directMatch =
+            prod.id.toLowerCase() === rawVal ||
+            prod.name.toLowerCase() === rawVal ||
+            (prod.tagValues || []).some((tv) => rawVal === tv.toLowerCase() || rawVal.includes(tv.toLowerCase()));
+          if (directMatch) {
+            return { prod, tagKey: matchedEntry[0] };
+          }
         }
       }
+      return null;
+    };
+
+    // Priority 1: Core Product AWS Tags (checked before Extras so e.g. Application=predixion-platform never masks Service=voiz or name=leadx-*)
+    const coreTagHit = findTagMatch(coreProducts);
+    if (coreTagHit) {
+      return {
+        ...resource,
+        product: coreTagHit.prod.id,
+        productColor: coreTagHit.prod.color,
+        classificationSource: `tag:${coreTagHit.tagKey}`,
+      };
     }
 
-    // Priority 2: Resource Naming / Prefix / ARN Convention (check core products first, then Extras)
+    // Priority 2: Resource Naming / Prefix / ARN Convention for Core Products
     const candidateStrings = [
       resource.name,
       resource.id,
       resource.metadata?.arn,
       resource.metadata?.endpoint,
+      resource.metadata?.clusterName,
     ]
       .filter(Boolean)
       .map((s) => String(s).toLowerCase());
 
-    for (const prod of [...coreProducts, ...(this.rules.products || []).filter((p) => p.id === defaultProduct)]) {
+    for (const prod of coreProducts) {
       const prefixHit = (prod.namePrefixes || []).find((prefix) =>
         candidateStrings.some((str) => str.startsWith(prefix.toLowerCase()) || str.includes(`/${prefix.toLowerCase()}`))
       );
@@ -173,8 +185,32 @@ export class ProductClassifier {
       }
     }
 
-    // Priority 3: Clean fallback to Extras
-    const fallbackMeta = (this.rules.products || []).find((p) => p.id === defaultProduct);
+    // Priority 3: Explicit Extras tags or shared infra naming conventions, then fallback
+    const extrasTagHit = findTagMatch(fallbackProducts);
+    if (extrasTagHit) {
+      return {
+        ...resource,
+        product: extrasTagHit.prod.id,
+        productColor: extrasTagHit.prod.color,
+        classificationSource: `tag:${extrasTagHit.tagKey}`,
+      };
+    }
+
+    for (const prod of fallbackProducts) {
+      const prefixHit = (prod.namePrefixes || []).find((prefix) =>
+        candidateStrings.some((str) => str.startsWith(prefix.toLowerCase()) || str.includes(`/${prefix.toLowerCase()}`))
+      );
+      if (prefixHit) {
+        return {
+          ...resource,
+          product: prod.id,
+          productColor: prod.color,
+          classificationSource: `name-prefix:${prefixHit}`,
+        };
+      }
+    }
+
+    const fallbackMeta = fallbackProducts[0];
     return {
       ...resource,
       product: defaultProduct,

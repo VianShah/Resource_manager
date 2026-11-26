@@ -202,17 +202,23 @@ export default function CommandPalette({
                     Focus by Predixion AI Product
                   </div>
                   <div className="flex flex-wrap gap-1.5 px-2.5">
-                    {['all', 'LeadX', 'Kollect', 'Voiz', 'Extras'].map((prod) => (
+                    {[
+                      { id: 'all', label: 'All Products' },
+                      { id: 'LeadX', label: 'LEADX' },
+                      { id: 'Voiz', label: 'VOIZ' },
+                      { id: 'Kollect', label: 'KOLLECT' },
+                      { id: 'Extras', label: 'EXTRAS' },
+                    ].map((prod) => (
                       <button
-                        key={prod}
+                        key={prod.id}
                         type="button"
                         onClick={() => {
-                          onSelectProduct(prod);
+                          onSelectProduct(prod.id);
                           onClose();
                         }}
                         className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] text-zinc-300 transition hover:border-[#FF9900]/50 hover:text-[#FF9900]"
                       >
-                        {prod === 'all' ? 'All Products' : prod}
+                        {prod.label}
                       </button>
                     ))}
                   </div>

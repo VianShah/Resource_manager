@@ -1,11 +1,12 @@
 import React from 'react';
 import { PhoneCall, Landmark, Mic, Layers, CheckCircle2, RotateCcw } from 'lucide-react';
 
-export const PRODUCT_ORDER = ['LeadX', 'Kollect', 'Voiz', 'Extras'];
+export const PRODUCT_ORDER = ['LeadX', 'Voiz', 'Kollect', 'Extras'];
 
 export const PRODUCT_THEME = {
   LeadX: {
     id: 'LeadX',
+    label: 'LEADX',
     subtitle: 'Automated calling & lead ingestion',
     icon: PhoneCall,
     hex: '#6366F1',
@@ -14,18 +15,9 @@ export const PRODUCT_THEME = {
     bar: 'bg-indigo-500',
     iconBox: 'border-indigo-500/35 bg-indigo-500/15 text-indigo-300',
   },
-  Kollect: {
-    id: 'Kollect',
-    subtitle: 'Collections & recovery suite',
-    icon: Landmark,
-    hex: '#06B6D4',
-    pill: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300',
-    ring: 'border-cyan-500/70 bg-cyan-500/[0.08] shadow-[0_0_24px_rgba(6,182,212,0.16)]',
-    bar: 'bg-cyan-500',
-    iconBox: 'border-cyan-500/35 bg-cyan-500/15 text-cyan-300',
-  },
   Voiz: {
     id: 'Voiz',
+    label: 'VOIZ',
     subtitle: 'Conversational & voice AI infra',
     icon: Mic,
     hex: '#8B5CF6',
@@ -34,8 +26,20 @@ export const PRODUCT_THEME = {
     bar: 'bg-violet-500',
     iconBox: 'border-violet-500/35 bg-violet-500/15 text-violet-300',
   },
+  Kollect: {
+    id: 'Kollect',
+    label: 'KOLLECT',
+    subtitle: 'Collections & recovery suite',
+    icon: Landmark,
+    hex: '#06B6D4',
+    pill: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300',
+    ring: 'border-cyan-500/70 bg-cyan-500/[0.08] shadow-[0_0_24px_rgba(6,182,212,0.16)]',
+    bar: 'bg-cyan-500',
+    iconBox: 'border-cyan-500/35 bg-cyan-500/15 text-cyan-300',
+  },
   Extras: {
     id: 'Extras',
+    label: 'EXTRAS',
     subtitle: 'Shared infra, staging & untagged',
     icon: Layers,
     hex: '#FF9900',
@@ -56,7 +60,7 @@ export function ProductBadge({ product = 'Extras', size = 'sm' }) {
       }`}
     >
       <Icon className="h-3 w-3 shrink-0" />
-      <span>{theme.id}</span>
+      <span>{theme.label || theme.id}</span>
     </span>
   );
 }
@@ -75,6 +79,12 @@ export default function ProductPortfolioCards({
 }) {
   const products = productSummary?.products || [];
   if (products.length === 0) return null;
+
+  const productMap = new Map(products.map((p) => [p.id, p]));
+  const orderedProducts = PRODUCT_ORDER.map((id) => productMap.get(id)).filter(Boolean);
+  for (const p of products) {
+    if (!PRODUCT_ORDER.includes(p.id)) orderedProducts.push(p);
+  }
 
   return (
     <section id="product-portfolio" className="space-y-2.5">
@@ -95,13 +105,15 @@ export default function ProductPortfolioCards({
             className="inline-flex items-center gap-1.5 rounded-lg border border-[#FF9900]/40 bg-[#FF9900]/10 px-2.5 py-1 text-xs font-semibold text-[#FF9900] transition hover:bg-[#FF9900]/20"
           >
             <RotateCcw className="h-3 w-3" />
-            <span>Showing: {selectedProduct} · Reset to All Products</span>
+            <span>
+              Showing: {PRODUCT_THEME[selectedProduct]?.label || selectedProduct} · Reset to All Products
+            </span>
           </button>
         )}
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {products.map((prod) => {
+        {orderedProducts.map((prod) => {
           const theme = PRODUCT_THEME[prod.id] || PRODUCT_THEME.Extras;
           const Icon = theme.icon;
           const isSelected = selectedProduct === prod.id;
@@ -129,7 +141,9 @@ export default function ProductPortfolioCards({
                     </div>
                     <div>
                       <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-bold text-white">{prod.name}</span>
+                        <span className="text-sm font-bold tracking-wide text-white">
+                          {theme.label || prod.name}
+                        </span>
                         {isSelected && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />}
                       </div>
                       <p className="text-[11px] text-zinc-400">{theme.subtitle}</p>
@@ -175,14 +189,21 @@ export default function ProductPortfolioCards({
                   {svcEntries.length === 0 ? (
                     <span className="font-mono text-[10px] text-zinc-500">No resources in active regions</span>
                   ) : (
-                    svcEntries.slice(0, 5).map(([svcName, count]) => (
-                      <span
-                        key={svcName}
-                        className="rounded border border-zinc-800 bg-[#09090B] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300"
-                      >
-                        {svcName} ({count})
-                      </span>
-                    ))
+                    <>
+                      {svcEntries.slice(0, 5).map(([svcName, count]) => (
+                        <span
+                          key={svcName}
+                          className="rounded border border-zinc-800 bg-[#09090B] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300"
+                        >
+                          {svcName} ({count})
+                        </span>
+                      ))}
+                      {svcEntries.length > 5 && (
+                        <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                          +{svcEntries.length - 5} more
+                        </span>
+                      )}
+                    </>
                   )}
                 </div>
 

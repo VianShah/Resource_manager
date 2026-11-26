@@ -13,7 +13,7 @@ import {
   DollarSign,
 } from 'lucide-react';
 import { StatusBadge, formatUptime } from './ResourceTable.jsx';
-import { PRODUCT_ORDER, ProductBadge } from './ProductPortfolioCards.jsx';
+import { PRODUCT_ORDER, PRODUCT_THEME, ProductBadge } from './ProductPortfolioCards.jsx';
 
 function buildAwsConsoleUrl(resource) {
   if (!resource) return null;
@@ -151,7 +151,7 @@ export default function ResourceDrawer({
                 >
                   {PRODUCT_ORDER.map((prod) => (
                     <option key={prod} value={prod} className="bg-[#111114] text-zinc-100">
-                      {prod}
+                      {PRODUCT_THEME[prod]?.label || prod}
                     </option>
                   ))}
                 </select>

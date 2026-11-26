@@ -249,15 +249,33 @@ export default function KpiCards({ costs, resources, selectedRegions, refreshing
             <span className="rounded bg-[#FF9900]/15 px-1.5 py-0.5 text-[#FF9900]">
               {serviceBreakdownCounts.ec2} EC2
             </span>
-            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-400">
-              {serviceBreakdownCounts.s3} S3
+            <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-indigo-300">
+              {serviceBreakdownCounts.ecs || 0} ECS
             </span>
             <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-cyan-400">
               {serviceBreakdownCounts.rds} RDS
             </span>
+            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-400">
+              {serviceBreakdownCounts.s3} S3
+            </span>
             <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-violet-400">
               {serviceBreakdownCounts.lambda} λ
             </span>
+            {(serviceBreakdownCounts.elb || 0) > 0 && (
+              <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">
+                {serviceBreakdownCounts.elb} ELB
+              </span>
+            )}
+            {(serviceBreakdownCounts.elasticache || 0) > 0 && (
+              <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-rose-300">
+                {serviceBreakdownCounts.elasticache} Cache
+              </span>
+            )}
+            {(serviceBreakdownCounts.ebs || 0) > 0 && (
+              <span className="rounded bg-zinc-700/60 px-1.5 py-0.5 text-zinc-300">
+                {serviceBreakdownCounts.ebs} EBS
+              </span>
+            )}
           </div>
 
           <div className="mt-3 flex items-center justify-between border-t border-[var(--cp-border)] pt-2.5 text-xs">
