@@ -1,8 +1,20 @@
 # `CloudPulse` (`cloudpulse-org`) — Predixion AI Product-Centric AWS Resource, FinOps & Learning Center
 
-A plug-and-play **Product-Centric AWS Resource, FinOps & Learning Command Center** built for **Predixion AI** with **Node.js 22 (Express + AWS SDK v3)** and **React 18 (Vite + Tailwind CSS + Recharts)**. Automatically classifies every running AWS resource and cost into **`LeadX`**, **`Kollect`**, **`Voiz`**, and **`Extras`** (with one-click **Reassign Product Tag**), streams real-time SSE updates, runs predictive FinOps forecasting, and includes an API-key-gated **AWS Learning Center**.
+A plug-and-play **Product-Centric AWS Resource, FinOps & Learning Command Center** built for **Predixion AI** with **Node.js 22 (Express + AWS SDK v3)** and **React 18 (Vite + Tailwind CSS + Recharts)**. Automatically discovers AWS infrastructure (`EC2`, `ECS`, `RDS`, `S3`, `Lambda`, `ELB`, `NAT Gateway`, `ElastiCache`, `DynamoDB`, `EBS`, `Bedrock AgentCore`, `CodePipeline`), classifies resources and spend into **`LEADX`**, **`VOIZ`**, **`KOLLECT`**, and **`EXTRAS`** (with one-click **Reassign Product Tag**), streams real-time SSE updates, runs predictive FinOps forecasting, and includes an API-key-gated **AWS Learning Center**.
 
-> **Complete Engineering Manual & PDF:** See [`DOCUMENTATION.md`](./DOCUMENTATION.md) and [`CloudPulse-AWS-Documentation.pdf`](./CloudPulse-AWS-Documentation.pdf) for full architecture, [`backend/config/product-rules.json`](./backend/config/product-rules.json) classification rules, REST/SSE reference, terminology glossary, **AWS Cost Analysis (May–Oct 2026)**, troubleshooting runbook, and production cloud deployment guide.
+> **Complete Engineering Manual & PDF:** See [`DOCUMENTATION.md`](./DOCUMENTATION.md) and [`CloudPulse-AWS-Documentation.pdf`](./CloudPulse-AWS-Documentation.pdf) for the full Plain-English Non-Technical Guide, system architecture, [`backend/config/product-rules.json`](./backend/config/product-rules.json) classification rules, REST/SSE reference, terminology glossary, **AWS Cost Analysis (May–Oct 2026)**, troubleshooting runbook, and production cloud deployment guide.
+
+---
+
+## How CloudPulse Works (Plain-English Summary for Non-Technical Teams)
+
+- **What it is:** Think of CloudPulse as a live **cloud mission control and utility-bill monitor** built for Predixion AI. Instead of a confusing raw AWS bill filled with technical codes, CloudPulse translates cloud activity into clear business buckets: **`LEADX`**, **`VOIZ`**, **`KOLLECT`**, and **`EXTRAS`** (shared infrastructure).
+- **How it works behind the scenes:**
+  1. **Connects safely** to Predixion AI's AWS account (`663345616667` via local SSO login) or switches to simulated **Demo Mode** for risk-free walkthroughs.
+  2. **Scans running cloud infrastructure** across regions (`EC2`, `ECS` containers, `RDS` & `DynamoDB` databases, `S3` & `EBS` storage, `Bedrock` AI agents, `ElastiCache`, `ELB` load balancers, `NAT` gateways, and `CodePipeline`).
+  3. **Sorts every asset into `LEADX`, `VOIZ`, `KOLLECT`, or `EXTRAS`** using AWS tags first, then resource naming conventions, with a **1-click dropdown** to reassign shared items.
+  4. **Tracks & forecasts monthly spend** while caching AWS billing API calls for **1 hour** (preventing repeated AWS billing query fees) and streaming live updates via the green **`● Live`** status pill.
+- **What users see on screen:** Top **`LEADX` / `VOIZ` / `KOLLECT` / `EXTRAS`** focus cards, KPI spend/budget totals, daily product charts + AI FinOps recommendations, searchable inventory (`Ctrl+K`) with safe Start/Stop/Reboot & CSV/JSON export, and an **AWS Learning Center** Q&A assistant.
 
 ---
 
@@ -113,7 +125,7 @@ Keep `.env.example` defaults (`DEMO_MODE=true`)—CloudPulse simulates a realist
 # 1. Install root, backend, and frontend packages
 npm run setup
 
-# 2. Run unit tests (expect 5/5 passing) and production bundle build
+# 2. Run unit tests (expect 6/6 passing) and production bundle build
 npm test
 npm run build
 
@@ -154,13 +166,13 @@ docker compose up -d --build
 
 ---
 
-## Product-Centric Classification (`LeadX`, `Kollect`, `Voiz`, `Extras`)
+## Product-Centric Classification (`LEADX`, `VOIZ`, `KOLLECT`, `EXTRAS`)
 
 Configured in [`backend/config/product-rules.json`](./backend/config/product-rules.json) and enforced by [`backend/core/productClassifier.js`](./backend/core/productClassifier.js):
 1. **Manual Override (`Reassign Product`):** Overrides applied from the table or Inspector Drawer (`POST /api/resources/:service/:id/product`).
-2. **AWS Tags:** `Product`, `Project`, `App`, `Application`, `CostCenter`, `Service`, or `Workload` (case-insensitive).
-3. **Resource Naming Prefixes & Keywords:** `leadx-*` → **LeadX**, `kollect-*` → **Kollect**, `voiz-*` → **Voiz**.
-4. **Fallback (`Extras`):** Shared NAT Gateways, staging/dev, or untagged infrastructure group under **Extras** with inline 1-click reassignment.
+2. **Core Product AWS Tags:** `Product`, `Project`, `App`, `Application`, `CostCenter`, `Service`, `Role`, or `Workload` (case-insensitive, evaluated across core products before `EXTRAS` so shared platform tags never mask product tags/names).
+3. **Resource Naming Prefixes & Keywords:** `leadx-*` / `predixion-leadx*` → **LEADX**, `voiz-*` / `livekit*` → **VOIZ**, `kollect-*` / `collections*` → **KOLLECT**.
+4. **Fallback (`EXTRAS`):** Shared NAT Gateways, staging/dev, or untagged infrastructure group under **EXTRAS** with inline 1-click reassignment.
 
 ---
 

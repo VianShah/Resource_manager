@@ -25,7 +25,16 @@
         "lambda:ListFunctions",
         "lambda:ListTags",
         "ecs:ListClusters",
+        "ecs:ListServices",
+        "ecs:DescribeServices",
+        "ecs:DescribeTaskDefinition",
         "elasticloadbalancing:DescribeLoadBalancers",
+        "elasticloadbalancing:DescribeTags",
+        "elasticache:DescribeCacheClusters",
+        "elasticache:ListTagsForResource",
+        "dynamodb:ListTables",
+        "dynamodb:DescribeTable",
+        "dynamodb:ListTagsOfResource",
         "tag:GetResources"
       ],
       "Resource": "*"

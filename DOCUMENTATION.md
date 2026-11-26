@@ -6,6 +6,7 @@
 ---
 
 ## Table of Contents
+0. [Plain-English Guide for Non-Technical Readers ("How It Works")](#0-plain-english-guide-for-non-technical-readers-how-it-works)
 1. [System Overview & Architecture](#1-system-overview--architecture)
 2. [Complete Project Structure & File Inventory](#2-complete-project-structure--file-inventory)
 3. [Zero-Bottleneck Local Setup Guide (Windows, macOS, Linux & Docker)](#3-zero-bottleneck-local-setup-guide-windows-macos-linux--docker)
@@ -22,13 +23,52 @@
 
 ---
 
+## 0. Plain-English Guide for Non-Technical Readers ("How It Works")
+
+Use this section whenever explaining **CloudPulse** to founders, finance leads, operations managers, or clients without technical cloud jargon.
+
+### The 15-Second Summary
+**CloudPulse** is a live **cloud mission control and utility-bill monitor** built specifically for **Predixion AI**.  
+Think of Amazon Web Services (AWS) like a giant office building running servers, databases, storage drives, and AI tools 24/7. Normally, AWS sends a raw, technical bill listing cryptic services (*ECS*, *RDS*, *ELB*, *S3*, *Bedrock*). **CloudPulse translates that clutter into a clean business dashboard** organized by Predixion AI's actual products: **`LEADX`**, **`VOIZ`**, **`KOLLECT`**, and **`EXTRAS`** (shared infrastructure).
+
+### The Problem It Solves
+- **Before CloudPulse:** Leadership saw technical line items on AWS invoices and could not tell **which business product** drove the spend, while engineers had to open multiple AWS screens across regions just to check what was running or left switched on.
+- **With CloudPulse:** Every active and stopped cloud resource is automatically discovered, sorted into its product line, priced out clearly, and controllable from **one command center**.
+
+### How CloudPulse Works (4 Simple Steps)
+1. **Connects Safely to AWS (or Runs in Practice Mode):**
+   - **Live AWS Mode:** Connects securely using your authorized AWS login (such as `Account 663345616667` via local SSO). No static passwords live inside the code, and nothing changes in AWS unless someone confirms an action.
+   - **Demo Mode:** Can switch to simulated sample data at any moment for risk-free demos or training.
+2. **Discovers Everything Running in the Cloud:**
+   - Scans AWS across active regions (`ap-south-1` Mumbai, `us-east-1`, etc.) to inventory virtual servers (`EC2`), app containers (`ECS`), databases (`RDS`, `DynamoDB`), file storage (`S3`, `EBS`), AI agents (`Bedrock AgentCore`), caches (`ElastiCache`), traffic balancers (`ELB`, `NAT Gateway`), and deployment pipelines (`CodePipeline`).
+3. **Automatically Sorts Resources Into 4 Product Buckets:**
+   - **`LEADX`:** Automated calling & lead ingestion platform.
+   - **`VOIZ`:** Conversational & voice AI infrastructure (including LiveKit media nodes & Bedrock voice agents).
+   - **`KOLLECT`:** Collections & recovery product suite.
+   - **`EXTRAS`:** Shared company networking, observability, staging/dev, or unlabelled items (with a **1-click dropdown** to move any item into `LEADX`, `VOIZ`, or `KOLLECT`).
+   - *Sorting logic:* CloudPulse first checks official AWS labels ("tags") for core products, then checks resource names (for example `predixion-leadx-preprod` maps straight to `LEADX`), and finally places shared or untagged items into `EXTRAS`.
+4. **Tracks Spend Without Wasting Money & Streams Live Updates:**
+   - Pulls official billing history, calculates hourly/monthly run-rate, projects end-of-month cost, and caches AWS billing queries for **1 hour** so refreshing the dashboard does not trigger extra AWS Cost Explorer query fees.
+   - The green **`Live`** badge on the top left streams instant updates (such as server start/stop/reboot changes or product reassignments) without manual page reloads.
+
+### Guided Tour of What You See on Screen
+- **Two-Row Command Header:** Row 1 shows the **CloudPulse** logo, real-time **`● Live`** status pill, **AWS Command Center / AWS Learning Center** tabs, and active account status. Row 2 directly below provides Account Scope, AWS Regions, `Ctrl+K` Search, **AI FinOps** shortcut, `Demo / Live AWS` toggle, **Refresh**, and **Export (`CSV` / `JSON`)**.
+- **Top Product Cost Center Cards (`LEADX`, `VOIZ`, `KOLLECT`, `EXTRAS`):** Shows each product's spend so far this month, projected monthly run-rate, share of company spend, and active service counts. Clicking any card filters the entire dashboard to focus on that product.
+- **KPI Summary & Daily Charts:** Month-to-Date Spend, End-of-Month Forecast against budget, Active Fleet breakdown, #1 Cost Driver, daily product/service charts, and **AI FinOps Insights** (unusual spend alerts & savings suggestions).
+- **Resource Table & Inspector Drawer:** Filterable, grouped list of every cloud asset with start/stop/reboot controls, 1-click product reassignment, and downloadable `CSV`/`JSON` reports for finance teams.
+- **AWS Learning Center Tab:** Built-in AWS guide library plus an **AWS-only AI Q&A assistant** (activated whenever an LLM API key is configured in `.env`).
+
+> **Meeting One-Liner:** *"CloudPulse connects to our AWS account, discovers every cloud service we're paying for, automatically sorts all servers and costs under **LEADX**, **VOIZ**, **KOLLECT**, and **Shared Infrastructure (EXTRAS)**, and gives us live spend tracking, monthly forecasts, and cost controls on one screen."*
+
+---
+
 ## 1. System Overview & Architecture
 
 **CloudPulse** is a plug-and-play **AWS Interactive Resource, FinOps Cost Manager & AWS Learning Center** built with:
-- **Backend:** Node.js 22 (ESM), Express 4, and modular **AWS SDK v3** adapters (`@aws-sdk/client-ec2`, `s3`, `rds`, `lambda`, `cost-explorer`, `sts`, `@aws-sdk/credential-provider-node`).
+- **Backend:** Node.js 22 (ESM), Express 4, and modular **AWS SDK v3** adapters (`@aws-sdk/client-ec2`, `ecs`, `s3`, `rds`, `lambda`, `elastic-load-balancing-v2`, `elasticache`, `dynamodb`, `resource-groups-tagging-api`, `cost-explorer`, `sts`, `@aws-sdk/credential-provider-node`).
 - **Frontend:** React 18, Vite 5, Tailwind CSS 3, Lucide Icons, and Recharts 2—styled exclusively in pure dark Obsidian (`#09090B` canvas, `#111114` cards, `#27272A` hairlines) with prominent **CloudPulse AWS Branding (`#FF9900` AWS Orange & `#252F3E` AWS Squid Ink)**.
-- **Real-Time Sync:** Server-Sent Events (SSE) on `/api/events` and `/api/stream` streaming live EC2 state transitions (`pending` → `running`, `stopping` → `stopped`, `rebooting` → `running`), inventory sync events, and mode switches.
-- **Product Classification Engine:** Configurable rules (`backend/config/product-rules.json` + `backend/core/productClassifier.js`) mapping every AWS resource and spend stream into **Predixion AI** product lines (**`LeadX`**, **`Kollect`**, **`Voiz`**, and **`Extras`**) via manual override, AWS tags (`Product`/`Project`/`App`/`CostCenter`), naming prefixes, and fallback—with one-click **Reassign Product Tag** (`POST /api/resources/:service/:id/product`).
+- **Real-Time Sync:** Server-Sent Events (SSE) on `/api/events` and `/api/stream` streaming live EC2 state transitions (`pending` → `running`, `stopping` → `stopped`, `rebooting` → `running`), inventory sync events, product reassignments, and mode switches.
+- **Product Classification Engine:** Configurable rules (`backend/config/product-rules.json` + `backend/core/productClassifier.js`) mapping every AWS resource and spend stream into **Predixion AI** product lines (**`LEADX`**, **`VOIZ`**, **`KOLLECT`**, and **`EXTRAS`**) via manual override, core AWS tags (`Product`/`Project`/`App`/`Application`/`CostCenter`/`Service`/`Role`/`Workload`), naming prefixes/keywords, and fallback—with one-click **Reassign Product Tag** (`POST /api/resources/:service/:id/product`).
 - **FinOps Intelligence:** 1-hour dual-layer Cost Explorer caching (`memory` + `backend/data/cost-cache.json`), Gross vs. Net (`RECORD_TYPE` Credit/Refund) filtering, statistical Z-score anomaly detection, remaining-month trajectory forecasting, right-sizing recommendations, and a pluggable FinOps AI Copilot (`builtin` statistical engine at \$0, with optional `openai`, `anthropic`, or `bedrock` adapters).
 - **AWS Learning Center:** Curated local AWS & FinOps Reference Search Library paired with an **AWS-Only LLM Doubts Chatbot** (`backend/core/learningCenter.js`) that answers questions **exclusively through a real LLM when an LLM API key is configured in `.env`** (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or `LLM_API_KEY`) and enforces strict AWS-only guardrails.
 
@@ -277,13 +317,27 @@ The backend **never accepts or stores hardcoded AWS access keys in code**. [`bac
       "Action": [
         "ec2:DescribeInstances",
         "ec2:DescribeRegions",
+        "ec2:DescribeNatGateways",
+        "ec2:DescribeVolumes",
         "s3:ListAllMyBuckets",
         "s3:GetBucketLocation",
         "s3:GetBucketTagging",
         "rds:DescribeDBInstances",
         "rds:ListTagsForResource",
         "lambda:ListFunctions",
-        "lambda:ListTags"
+        "lambda:ListTags",
+        "ecs:ListClusters",
+        "ecs:ListServices",
+        "ecs:DescribeServices",
+        "ecs:DescribeTaskDefinition",
+        "elasticloadbalancing:DescribeLoadBalancers",
+        "elasticloadbalancing:DescribeTags",
+        "elasticache:DescribeCacheClusters",
+        "elasticache:ListTagsForResource",
+        "dynamodb:ListTables",
+        "dynamodb:DescribeTable",
+        "dynamodb:ListTagsOfResource",
+        "tag:GetResources"
       ],
       "Resource": "*"
     },
