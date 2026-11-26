@@ -1,8 +1,8 @@
-# `CloudPulse` — AWS Resource, FinOps & Learning Command Center
+# `CloudPulse` (`cloudpulse-org`) — Predixion AI Product-Centric AWS Resource, FinOps & Learning Center
 
-A plug-and-play AWS resource inventory, lifecycle control, real-time Server-Sent Events (SSE) monitor, predictive FinOps dashboard, and **AWS Learning Center** built with **Node.js 22 (Express + AWS SDK v3)** and **React 18 (Vite + Tailwind CSS + Recharts)**.
+A plug-and-play **Product-Centric AWS Resource, FinOps & Learning Command Center** built for **Predixion AI** with **Node.js 22 (Express + AWS SDK v3)** and **React 18 (Vite + Tailwind CSS + Recharts)**. Automatically classifies every running AWS resource and cost into **`LeadX`**, **`Kollect`**, **`Voiz`**, and **`Extras`** (with one-click **Reassign Product Tag**), streams real-time SSE updates, runs predictive FinOps forecasting, and includes an API-key-gated **AWS Learning Center**.
 
-> **Complete Engineering Manual & PDF:** See [`DOCUMENTATION.md`](./DOCUMENTATION.md) and [`CloudPulse-AWS-Documentation.pdf`](./CloudPulse-AWS-Documentation.pdf) for the full architecture, REST/SSE reference, terminology glossary, **AWS Cost Analysis (May–Oct 2026)**, troubleshooting runbook, and production cloud deployment guide.
+> **Complete Engineering Manual & PDF:** See [`DOCUMENTATION.md`](./DOCUMENTATION.md) and [`CloudPulse-AWS-Documentation.pdf`](./CloudPulse-AWS-Documentation.pdf) for full architecture, [`backend/config/product-rules.json`](./backend/config/product-rules.json) classification rules, REST/SSE reference, terminology glossary, **AWS Cost Analysis (May–Oct 2026)**, troubleshooting runbook, and production cloud deployment guide.
 
 ---
 
@@ -151,6 +151,16 @@ docker compose up -d --build
 - Frontend (Nginx with SSE buffering disabled): **`http://localhost:3000`**
 - Backend API: **`http://localhost:4000`**
 - Mounts `~/.aws:/root/.aws:ro` read-only and persists `cost_cache_data` in `/app/data`.
+
+---
+
+## Product-Centric Classification (`LeadX`, `Kollect`, `Voiz`, `Extras`)
+
+Configured in [`backend/config/product-rules.json`](./backend/config/product-rules.json) and enforced by [`backend/core/productClassifier.js`](./backend/core/productClassifier.js):
+1. **Manual Override (`Reassign Product`):** Overrides applied from the table or Inspector Drawer (`POST /api/resources/:service/:id/product`).
+2. **AWS Tags:** `Product`, `Project`, `App`, `Application`, `CostCenter`, `Service`, or `Workload` (case-insensitive).
+3. **Resource Naming Prefixes & Keywords:** `leadx-*` → **LeadX**, `kollect-*` → **Kollect**, `voiz-*` → **Voiz**.
+4. **Fallback (`Extras`):** Shared NAT Gateways, staging/dev, or untagged infrastructure group under **Extras** with inline 1-click reassignment.
 
 ---
 

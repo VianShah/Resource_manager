@@ -26,6 +26,7 @@ async function listRegionDbInstances(region) {
           engineVersion: db.EngineVersion || null,
           multiAZ: Boolean(db.MultiAZ),
           allocatedStorageGb: db.AllocatedStorage || null,
+          arn: db.DBInstanceArn || null,
           endpoint: db.Endpoint?.Address
             ? `${db.Endpoint.Address}:${db.Endpoint.Port}`
             : null,

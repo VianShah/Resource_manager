@@ -34,6 +34,7 @@ export default function CommandPalette({
   onExport,
   onJumpToAi,
   onOpenLearningCenter,
+  onSelectProduct,
 }) {
   const [query, setQuery] = useState('');
   const inputRef = useRef(null);
@@ -111,6 +112,7 @@ export default function CommandPalette({
             String(r.name || '').toLowerCase().includes(q) ||
             String(r.id || '').toLowerCase().includes(q) ||
             String(r.service || '').toLowerCase().includes(q) ||
+            String(r.product || '').toLowerCase().includes(q) ||
             String(r.region || '').toLowerCase().includes(q) ||
             String(r.type || '').toLowerCase().includes(q) ||
             tagMatch
@@ -193,24 +195,49 @@ export default function CommandPalette({
           )}
 
           {!query && (
-            <div className="mb-3">
-              <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                Filter Inventory by Service
-              </div>
-              <div className="flex flex-wrap gap-1.5 px-2.5">
-                {['all', 'ec2', 's3', 'rds', 'lambda'].map((svc) => (
-                  <button
-                    key={svc}
-                    type="button"
-                    onClick={() => {
-                      onFilterService(svc);
-                      onClose();
-                    }}
-                    className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] uppercase text-zinc-300 transition hover:border-[#FF9900]/50 hover:text-[#FF9900]"
-                  >
-                    {svc === 'all' ? 'All Services' : svc}
-                  </button>
-                ))}
+            <div className="mb-3 space-y-2.5">
+              {onSelectProduct && (
+                <div>
+                  <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    Focus by Predixion AI Product
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 px-2.5">
+                    {['all', 'LeadX', 'Kollect', 'Voiz', 'Extras'].map((prod) => (
+                      <button
+                        key={prod}
+                        type="button"
+                        onClick={() => {
+                          onSelectProduct(prod);
+                          onClose();
+                        }}
+                        className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] text-zinc-300 transition hover:border-[#FF9900]/50 hover:text-[#FF9900]"
+                      >
+                        {prod === 'all' ? 'All Products' : prod}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Filter Inventory by Service
+                </div>
+                <div className="flex flex-wrap gap-1.5 px-2.5">
+                  {['all', 'ec2', 's3', 'rds', 'lambda', 'ecs', 'nat', 'elb'].map((svc) => (
+                    <button
+                      key={svc}
+                      type="button"
+                      onClick={() => {
+                        onFilterService(svc);
+                        onClose();
+                      }}
+                      className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] uppercase text-zinc-300 transition hover:border-[#FF9900]/50 hover:text-[#FF9900]"
+                    >
+                      {svc === 'all' ? 'All Services' : svc}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}

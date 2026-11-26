@@ -28,6 +28,7 @@
 - **Backend:** Node.js 22 (ESM), Express 4, and modular **AWS SDK v3** adapters (`@aws-sdk/client-ec2`, `s3`, `rds`, `lambda`, `cost-explorer`, `sts`, `@aws-sdk/credential-provider-node`).
 - **Frontend:** React 18, Vite 5, Tailwind CSS 3, Lucide Icons, and Recharts 2—styled exclusively in pure dark Obsidian (`#09090B` canvas, `#111114` cards, `#27272A` hairlines) with prominent **CloudPulse AWS Branding (`#FF9900` AWS Orange & `#252F3E` AWS Squid Ink)**.
 - **Real-Time Sync:** Server-Sent Events (SSE) on `/api/events` and `/api/stream` streaming live EC2 state transitions (`pending` → `running`, `stopping` → `stopped`, `rebooting` → `running`), inventory sync events, and mode switches.
+- **Product Classification Engine:** Configurable rules (`backend/config/product-rules.json` + `backend/core/productClassifier.js`) mapping every AWS resource and spend stream into **Predixion AI** product lines (**`LeadX`**, **`Kollect`**, **`Voiz`**, and **`Extras`**) via manual override, AWS tags (`Product`/`Project`/`App`/`CostCenter`), naming prefixes, and fallback—with one-click **Reassign Product Tag** (`POST /api/resources/:service/:id/product`).
 - **FinOps Intelligence:** 1-hour dual-layer Cost Explorer caching (`memory` + `backend/data/cost-cache.json`), Gross vs. Net (`RECORD_TYPE` Credit/Refund) filtering, statistical Z-score anomaly detection, remaining-month trajectory forecasting, right-sizing recommendations, and a pluggable FinOps AI Copilot (`builtin` statistical engine at \$0, with optional `openai`, `anthropic`, or `bedrock` adapters).
 - **AWS Learning Center:** Curated local AWS & FinOps Reference Search Library paired with an **AWS-Only LLM Doubts Chatbot** (`backend/core/learningCenter.js`) that answers questions **exclusively through a real LLM when an LLM API key is configured in `.env`** (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or `LLM_API_KEY`) and enforces strict AWS-only guardrails.
 
@@ -68,18 +69,23 @@ flowchart LR
 │   ├── Dockerfile               # Node 22 Alpine backend container image
 │   ├── package.json             # Express + AWS SDK v3 dependencies
 │   ├── server.js                # Express app factory (createApp), API routes & static dist fallback
+│   ├── config/
+│   │   └── product-rules.json   # Predixion AI classification rules (LeadX, Kollect, Voiz, Extras)
 │   ├── core/
 │   │   ├── aiAdvisor.js         # Forecast curves, Z-score anomalies, savings recs & LLM Copilot
 │   │   ├── awsCredentials.js    # Standard AWS SDK defaultProvider() + STS GetCallerIdentity probe
+│   │   ├── awsTagUpdater.js     # Persists reassigned Product=<name> tags onto EC2/RDS/S3/Lambda/NAT
 │   │   ├── costService.js       # Cost Explorer wrapper (us-east-1) + 1-hour memory/disk TTL cache
-│   │   ├── demoData.js          # Realistic multi-region demo resources & calendar-accurate MTD costs
-│   │   ├── exportFormatter.js   # RFC 4180 CSV + cost summary formatter
+│   │   ├── demoData.js          # Realistic Predixion AI multi-product demo resources & MTD spend
+│   │   ├── exportFormatter.js   # RFC 4180 CSV + product & cost summary formatter
 │   │   ├── learningCenter.js    # Curated AWS library search + API-key-gated AWS-only LLM tutor
-│   │   ├── pluginRegistry.js    # Auto-discovers backend/plugins/*.js and normalizes tags
-│   │   ├── pricingEstimator.js  # Attaches estimatedHourlyUsd, estimatedMonthlyUsd & untagged flag
+│   │   ├── pluginRegistry.js    # Auto-discovers backend/plugins/*.js and runs ProductClassifier
+│   │   ├── pricingEstimator.js  # Attaches estimatedHourlyUsd, estimatedMonthlyUsd (EC2/RDS/S3/Lambda/ECS/ELB/NAT)
+│   │   ├── productClassifier.js # Priority rule classifier & product cost portfolio aggregator
 │   │   └── sseEmitter.js        # SSE client registry, 15s heartbeats & 50-event ring buffer
-│   ├── data/                    # Runtime persistent Cost Explorer cache (cost-cache.json)
+│   ├── data/                    # Runtime persistent Cost Explorer cache & product overrides
 │   ├── plugins/
+│   │   ├── _infraNetwork.js     # Supplemental NAT Gateway / ECS / ELB discovery helper
 │   │   ├── ec2.js               # EC2 DescribeInstances + Start/Stop/Reboot + live AWS poller
 │   │   ├── lambda.js            # Lambda ListFunctions + ListTags
 │   │   ├── rds.js               # RDS DescribeDBInstances + TagList
@@ -109,10 +115,11 @@ flowchart LR
             ├── CommandPalette.jsx   # Global Ctrl+K / Cmd+K quick-jump & action launcher
             ├── CostCharts.jsx       # Daily/Cumulative/AI Forecast + Donut + Fleet & Anomaly Radar
             ├── EventStream.jsx      # Filterable live SSE event feed (All/Transitions/Syncs)
-            ├── HeaderBar.jsx        # CloudPulse AWS Brand, Nav Tabs, Account/Regions, Ctrl+K, Live Sync
+            ├── HeaderBar.jsx        # CloudPulse [AWS] [Predixion AI] Brand, Nav Tabs, Regions, Ctrl+K, Export
             ├── KpiCards.jsx         # 4 Bento KPIs + 14D Sparkline + Used-vs-Future Outlook Strip
-            ├── ResourceDrawer.jsx   # Slide-over inspector (7D profile, AWS Console link, SSE logs)
-            └── ResourceTable.jsx    # Search, filters, Group By, sortable columns, uptime & $/hr
+            ├── ProductPortfolioCards.jsx # 4 Click-to-Focus Product Cost Cards (LeadX, Kollect, Voiz, Extras)
+            ├── ResourceDrawer.jsx   # Slide-over inspector (7D profile, CPU/Mem sparkline, Reassign Product, SSE)
+            └── ResourceTable.jsx    # Product-grouped accordion table, filters, sortable columns, inline Reassign
 ```
 
 ---
@@ -336,8 +343,10 @@ The backend **never accepts or stores hardcoded AWS access keys in code**. [`bac
 | --- | --- | --- |
 | `GET /api/health` | Returns server status, `demoMode`, detected `credentials`, loaded `plugins`, `defaultRegions`, `availableRegions`, `sseClients`. | Probed with IPv4-first DNS + 30s credential cache. |
 | `GET /api/plugins` | Lists registered service adapters and supported actions. | Auto-populated from `backend/plugins/*.js`. |
-| `GET /api/resources` | Query `?regions=ap-south-1&services=ec2,s3&search=...&status=...&notify=true`. | Uses 45s warm inventory cache unless `notify=true`; enriches with `estimatedHourlyUsd`, `estimatedMonthlyUsd`, `untagged`. |
+| `GET /api/resources` | Query `?regions=ap-south-1&services=ec2,s3&product=LeadX&search=...&status=...&notify=true`. | Uses 45s warm cache; attaches `product`, `classificationSource`, `productSummary`, and cost estimates. |
+| `GET /api/products` | Query `?regions=...&excludeCredits=true\|false`. | Returns Predixion AI Product Portfolio summary (`LeadX`, `Kollect`, `Voiz`, `Extras`), `dailyProductSpend`, and `rules`. |
 | `POST /api/resources/:service/:id/action` | Body: `{ "action": "start" \| "stop" \| "reboot", "region": "ap-south-1" }`. | Returns `202 Accepted`; invalidates inventory cache; emits SSE `resource:updated` transitions. |
+| `POST /api/resources/:service/:id/product` | Body: `{ "product": "LeadX" \| "Kollect" \| "Voiz" \| "Extras", "region": "ap-south-1" }`. | Updates AWS `Product` tag / local override, clears inventory cache, and emits SSE `resource:updated`. |
 | `GET /api/costs` | Query `?forceRefresh=true&excludeCredits=true\|false`. | Calls Cost Explorer in **`us-east-1`**; caches `gross` and `net` separately for `COST_CACHE_TTL_SECONDS`. |
 | `GET /api/insights` | Query `?regions=...&excludeCredits=true\|false`. | Returns `forecastSeries` (actual + future dotted trajectory + confidence bounds), `anomalies`, `recommendations`, `savingsOpportunityUsd`, `burnPattern`, `llmStatus`. |
 | `POST /api/ai/ask` | Body: `{ "prompt": "...", "regions": [...], "excludeCredits": true }`. | Grounded in live inventory & Cost Explorer metrics; falls back gracefully to deterministic FinOps engine. |
@@ -402,7 +411,8 @@ The backend **never accepts or stores hardcoded AWS access keys in code**. [`bac
 
 ## 8. Frontend Command Center, AWS Branding & Learning Center Guide
 
-- **Top Command Bar (`HeaderBar.jsx`):** Prominent **`CloudPulse [AWS]`** branding with AWS Squid Ink (`#252F3E`) & AWS Orange (`#FF9900`) pulse-smile emblem, **Account / Environment Scope** switcher, **Region Multi-Select**, **`Ctrl+K` Command Palette**, **`Live • Updated Xs ago`** pulsing SSE badge, **AI FinOps** quick jump, **Demo / Live AWS** toggle, **Refresh**, **Export (CSV/JSON)**, and the **AWS Command Center / AWS Learning Center** navigation strip.
+- **Top Command Bar (`HeaderBar.jsx`):** Prominent **`CloudPulse [AWS] [Predixion AI]`** (`cloudpulse-org`) branding with AWS Squid Ink (`#252F3E`) & AWS Orange (`#FF9900`) pulse-smile emblem, **Account / Environment Scope** switcher, **Region Multi-Select**, **`Ctrl+K` Command Palette**, **`Live • Updated Xs ago`** pulsing SSE badge, **AI FinOps** quick jump, **Demo / Live AWS** toggle, **Refresh**, **Export (CSV/JSON)**, and the **AWS Command Center / AWS Learning Center** navigation strip.
+- **Product Portfolio Bento Cards (`ProductPortfolioCards.jsx`):** 4 click-to-focus cards for **`LeadX`** (Indigo), **`Kollect`** (Cyan), **`Voiz`** (Violet), and **`Extras`** (Amber) displaying MTD spend, projected monthly run-rate, % org share, service breakdown badges, and pulsing live running counts. Clicking any card filters the analytics charts and resource table to that product.
 - **AWS Learning Center (`AwsLearningCenter.jsx`):**
   - **AWS Reference & Search Library (Always Available):** Live keyword & category search (`Compute & Containers`, `Storage & Databases`, `FinOps & Billing`, `Security & IAM`, `AI & SDK`) across 14 structured AWS guides with key takeaways, FinOps optimization tips, copy-ready AWS CLI snippets, and official AWS Documentation links.
   - **AWS-Only LLM Doubts Chatbot (Strict Env Key + AWS Scope):**

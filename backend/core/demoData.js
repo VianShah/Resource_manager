@@ -1,6 +1,7 @@
 /**
- * Realistic simulated AWS environment for out-of-the-box Demo Mode.
- * Supports stateful EC2 transitions so Start / Stop / Reboot behave identically to live AWS.
+ * Realistic simulated Predixion AI AWS environment for out-of-the-box Demo Mode.
+ * Pre-populated across LeadX, Kollect, Voiz, and Extras (shared/untagged infra)
+ * spanning EC2, RDS, S3, Lambda, ECS, ELB, and NAT Gateways across 4 AWS regions.
  */
 
 function hoursAgo(hours) {
@@ -35,15 +36,75 @@ function createInitialDemoResources() {
         },
       },
       {
+        id: 'i-0b93e2a17f5c1104a',
+        name: 'leadx-voice-worker-01',
+        service: 'ec2',
+        serviceName: 'EC2',
+        type: 'c6i.xlarge',
+        region: 'ap-south-1',
+        status: 'running',
+        launchTime: daysAgo(12),
+        tags: { Product: 'LeadX', Environment: 'production', Team: 'growth-ai', CostCenter: 'CC-101' },
+        actions: ['start', 'stop', 'reboot'],
+        metadata: {
+          availabilityZone: 'ap-south-1a',
+          privateIp: '10.8.10.22',
+          publicIp: null,
+          vpcId: 'vpc-0b6621d3',
+          platform: 'Linux/UNIX',
+          architecture: 'x86_64',
+        },
+      },
+      {
+        id: 'i-0e4481d72a90b553c',
+        name: 'leadx-dialer-orchestrator-02',
+        service: 'ec2',
+        serviceName: 'EC2',
+        type: 't3a.large',
+        region: 'us-east-1',
+        status: 'running',
+        launchTime: daysAgo(9),
+        tags: { Project: 'LeadX', Environment: 'production', Team: 'growth-ai' },
+        actions: ['start', 'stop', 'reboot'],
+        metadata: {
+          availabilityZone: 'us-east-1b',
+          privateIp: '10.0.22.91',
+          publicIp: null,
+          vpcId: 'vpc-04a91b7c',
+          platform: 'Linux/UNIX',
+          architecture: 'x86_64',
+        },
+      },
+      {
+        id: 'i-0c774d118e52b03a2',
+        name: 'kollect-settlement-engine-01',
+        service: 'ec2',
+        serviceName: 'EC2',
+        type: 'c6i.2xlarge',
+        region: 'ap-south-1',
+        status: 'running',
+        launchTime: daysAgo(21),
+        tags: { Product: 'Kollect', Environment: 'production', Team: 'fintech-ops', CostCenter: 'CC-202' },
+        actions: ['start', 'stop', 'reboot'],
+        metadata: {
+          availabilityZone: 'ap-south-1b',
+          privateIp: '10.8.40.15',
+          publicIp: null,
+          vpcId: 'vpc-0b6621d3',
+          platform: 'Linux/UNIX',
+          architecture: 'x86_64',
+        },
+      },
+      {
         id: 'i-0f229b8e61d3a99c4',
-        name: 'ml-inference-gpu-worker',
+        name: 'voiz-asr-gpu-inference-01',
         service: 'ec2',
         serviceName: 'EC2',
         type: 'g5.xlarge',
         region: 'us-west-2',
         status: 'running',
         launchTime: daysAgo(6),
-        tags: { Environment: 'production', Team: 'ai-ml', CostCenter: 'CC-310', Workload: 'inference' },
+        tags: { Product: 'Voiz', Environment: 'production', Team: 'voice-ai', CostCenter: 'CC-303', Workload: 'inference' },
         actions: ['start', 'stop', 'reboot'],
         metadata: {
           availabilityZone: 'us-west-2b',
@@ -55,55 +116,35 @@ function createInitialDemoResources() {
         },
       },
       {
-        id: 'i-0c774d118e52b03a2',
-        name: 'staging-batch-runner',
-        service: 'ec2',
-        serviceName: 'EC2',
-        type: 'c6i.2xlarge',
-        region: 'us-east-1',
-        status: 'stopped',
-        launchTime: daysAgo(31),
-        tags: { Environment: 'staging', Team: 'data-eng', AutoStop: 'nightly' },
-        actions: ['start', 'stop', 'reboot'],
-        metadata: {
-          availabilityZone: 'us-east-1c',
-          privateIp: '10.0.88.45',
-          publicIp: null,
-          vpcId: 'vpc-04a91b7c',
-          platform: 'Linux/UNIX',
-          architecture: 'x86_64',
-        },
-      },
-      {
         id: 'i-091e56ab30f4c78d1',
-        name: 'eu-edge-telemetry-node',
+        name: 'voiz-sip-media-relay',
         service: 'ec2',
         serviceName: 'EC2',
         type: 't3.large',
-        region: 'eu-west-1',
+        region: 'ap-south-1',
         status: 'running',
         launchTime: daysAgo(45),
-        tags: { Environment: 'production', Team: 'observability', Compliance: 'gdpr' },
+        tags: { App: 'voiz', Environment: 'production', Team: 'voice-ai' },
         actions: ['start', 'stop', 'reboot'],
         metadata: {
-          availabilityZone: 'eu-west-1a',
-          privateIp: '10.4.12.90',
-          publicIp: '34.244.19.205',
-          vpcId: 'vpc-0e1299a0',
+          availabilityZone: 'ap-south-1c',
+          privateIp: '10.8.65.18',
+          publicIp: '13.235.14.90',
+          vpcId: 'vpc-0b6621d3',
           platform: 'Linux/UNIX',
           architecture: 'x86_64',
         },
       },
       {
         id: 'i-0d5102f94c8a17e6b',
-        name: 'apac-checkout-canary',
+        name: 'unassigned-qa-canary-node',
         service: 'ec2',
         serviceName: 'EC2',
-        type: 't3.medium',
+        type: 't3a.medium',
         region: 'ap-south-1',
         status: 'running',
         launchTime: hoursAgo(19),
-        tags: { Environment: 'production', Team: 'commerce', Release: 'v2.14.0' },
+        tags: { Environment: 'staging', Release: 'v2.14.0' },
         actions: ['start', 'stop', 'reboot'],
         metadata: {
           availabilityZone: 'ap-south-1b',
@@ -120,16 +161,16 @@ function createInitialDemoResources() {
         service: 'ec2',
         serviceName: 'EC2',
         type: 't3.small',
-        region: 'us-west-2',
+        region: 'eu-west-1',
         status: 'stopped',
         launchTime: daysAgo(62),
-        tags: { Environment: 'development', Team: 'secops', Owner: 'arpan' },
+        tags: {},
         actions: ['start', 'stop', 'reboot'],
         metadata: {
-          availabilityZone: 'us-west-2a',
-          privateIp: '10.2.1.15',
+          availabilityZone: 'eu-west-1a',
+          privateIp: '10.4.1.15',
           publicIp: null,
-          vpcId: 'vpc-08d32e1f',
+          vpcId: 'vpc-0e1299a0',
           platform: 'Linux/UNIX',
           architecture: 'x86_64',
         },
@@ -137,30 +178,43 @@ function createInitialDemoResources() {
     ],
     s3: [
       {
-        id: 'predixion-prod-datalake-curated',
-        name: 'predixion-prod-datalake-curated',
+        id: 'leadx-campaign-call-recordings',
+        name: 'leadx-campaign-call-recordings',
         service: 's3',
         serviceName: 'S3',
         type: 'Standard / Intelligent-Tiering',
-        region: 'us-east-1',
+        region: 'ap-south-1',
         status: 'Active',
-        launchTime: daysAgo(290),
-        tags: { Environment: 'production', DataTier: 'silver', Encryption: 'aws:kms' },
+        launchTime: daysAgo(190),
+        tags: { Product: 'LeadX', Environment: 'production', Encryption: 'aws:kms' },
         actions: [],
-        metadata: { storageClass: 'INTELLIGENT_TIERING', versioning: 'Enabled', publicAccessBlocked: true },
+        metadata: { storageClass: 'INTELLIGENT_TIERING', estimatedStorageMonthlyUsd: 42.5 },
       },
       {
-        id: 'predixion-ml-model-artifacts-usw2',
-        name: 'predixion-ml-model-artifacts-usw2',
+        id: 'kollect-recovery-statements',
+        name: 'kollect-recovery-statements',
+        service: 's3',
+        serviceName: 'S3',
+        type: 'Standard Bucket',
+        region: 'ap-south-1',
+        status: 'Active',
+        launchTime: daysAgo(140),
+        tags: { Product: 'Kollect', Environment: 'production', Compliance: 'rbi-audit' },
+        actions: [],
+        metadata: { storageClass: 'STANDARD', estimatedStorageMonthlyUsd: 28.4 },
+      },
+      {
+        id: 'voiz-asr-audio-corpus-usw2',
+        name: 'voiz-asr-audio-corpus-usw2',
         service: 's3',
         serviceName: 'S3',
         type: 'Standard Bucket',
         region: 'us-west-2',
         status: 'Active',
-        launchTime: daysAgo(140),
-        tags: { Environment: 'production', Team: 'ai-ml', Retention: '365d' },
+        launchTime: daysAgo(110),
+        tags: { Product: 'Voiz', Environment: 'production', Retention: '365d' },
         actions: [],
-        metadata: { storageClass: 'STANDARD', versioning: 'Enabled', publicAccessBlocked: true },
+        metadata: { storageClass: 'STANDARD', estimatedStorageMonthlyUsd: 54.0 },
       },
       {
         id: 'predixion-eu-audit-cloudtrail',
@@ -173,59 +227,78 @@ function createInitialDemoResources() {
         launchTime: daysAgo(410),
         tags: { Environment: 'security', Compliance: 'soc2-gdpr', Immutable: 'true' },
         actions: [],
-        metadata: { storageClass: 'GLACIER_IR', versioning: 'Enabled', publicAccessBlocked: true },
+        metadata: { storageClass: 'GLACIER_IR', estimatedStorageMonthlyUsd: 16.2 },
       },
       {
-        id: 'predixion-apac-static-assets',
-        name: 'predixion-apac-static-assets',
+        id: 'predixion-shared-terraform-state',
+        name: 'predixion-shared-terraform-state',
         service: 's3',
         serviceName: 'S3',
         type: 'Standard Bucket',
-        region: 'ap-south-1',
+        region: 'us-east-1',
         status: 'Active',
-        launchTime: daysAgo(95),
-        tags: { Environment: 'production', Team: 'frontend', CDN: 'cloudfront' },
+        launchTime: daysAgo(320),
+        tags: {},
         actions: [],
-        metadata: { storageClass: 'STANDARD', versioning: 'Suspended', publicAccessBlocked: true },
+        metadata: { storageClass: 'STANDARD', estimatedStorageMonthlyUsd: 4.5 },
       },
     ],
     rds: [
       {
-        id: 'prod-ledger-postgres-primary',
-        name: 'prod-ledger-postgres-primary',
+        id: 'leadx-crm-postgres-primary',
+        name: 'leadx-crm-postgres-primary',
         service: 'rds',
         serviceName: 'RDS',
         type: 'db.r6g.large (postgres 16.3)',
-        region: 'us-east-1',
+        region: 'ap-south-1',
         status: 'available',
         launchTime: daysAgo(215),
-        tags: { Environment: 'production', Team: 'core-api', MultiAZ: 'true', Backup: 'daily' },
+        tags: { Product: 'LeadX', Environment: 'production', MultiAZ: 'true' },
         actions: [],
         metadata: {
           engine: 'postgres',
           engineVersion: '16.3',
           multiAZ: true,
           allocatedStorageGb: 500,
-          endpoint: 'prod-ledger-postgres-primary.c9akciq32.us-east-1.rds.amazonaws.com:5432',
+          endpoint: 'leadx-crm-postgres-primary.c9akciq32.ap-south-1.rds.amazonaws.com:5432',
         },
       },
       {
-        id: 'analytics-warehouse-replica',
-        name: 'analytics-warehouse-replica',
+        id: 'kollect-ledger-postgres-prod',
+        name: 'kollect-ledger-postgres-prod',
+        service: 'rds',
+        serviceName: 'RDS',
+        type: 'db.m6g.large (postgres 16.3)',
+        region: 'ap-south-1',
+        status: 'available',
+        launchTime: daysAgo(170),
+        tags: { Product: 'Kollect', Environment: 'production', Role: 'ledger' },
+        actions: [],
+        metadata: {
+          engine: 'postgres',
+          engineVersion: '16.3',
+          multiAZ: false,
+          allocatedStorageGb: 400,
+          endpoint: 'kollect-ledger-postgres-prod.c9akciq32.ap-south-1.rds.amazonaws.com:5432',
+        },
+      },
+      {
+        id: 'voiz-transcript-store-replica',
+        name: 'voiz-transcript-store-replica',
         service: 'rds',
         serviceName: 'RDS',
         type: 'db.r6g.xlarge (postgres 16.3)',
         region: 'us-west-2',
         status: 'available',
         launchTime: daysAgo(74),
-        tags: { Environment: 'production', Team: 'analytics', Role: 'read-replica' },
+        tags: { Product: 'Voiz', Environment: 'production', Role: 'read-replica' },
         actions: [],
         metadata: {
           engine: 'postgres',
           engineVersion: '16.3',
           multiAZ: false,
           allocatedStorageGb: 1000,
-          endpoint: 'analytics-warehouse-replica.c9akciq32.us-west-2.rds.amazonaws.com:5432',
+          endpoint: 'voiz-transcript-store-replica.c9akciq32.us-west-2.rds.amazonaws.com:5432',
         },
       },
       {
@@ -237,7 +310,7 @@ function createInitialDemoResources() {
         region: 'eu-west-1',
         status: 'stopped',
         launchTime: daysAgo(110),
-        tags: { Environment: 'qa', Team: 'commerce', AutoStop: 'true' },
+        tags: { Environment: 'qa', AutoStop: 'true' },
         actions: [],
         metadata: {
           engine: 'mysql',
@@ -250,6 +323,45 @@ function createInitialDemoResources() {
     ],
     lambda: [
       {
+        id: 'leadx-webhook-ingest',
+        name: 'leadx-webhook-ingest',
+        service: 'lambda',
+        serviceName: 'Lambda',
+        type: 'nodejs22.x (512 MB)',
+        region: 'ap-south-1',
+        status: 'Active',
+        launchTime: daysAgo(16),
+        tags: { Product: 'LeadX', Environment: 'production', Trigger: 'api-gateway' },
+        actions: [],
+        metadata: { runtime: 'nodejs22.x', memorySizeMb: 512, timeoutSec: 15, estimatedMonthlyUsd: 18.4 },
+      },
+      {
+        id: 'kollect-payment-reconciler',
+        name: 'kollect-payment-reconciler',
+        service: 'lambda',
+        serviceName: 'Lambda',
+        type: 'python3.12 (1024 MB)',
+        region: 'ap-south-1',
+        status: 'Active',
+        launchTime: daysAgo(24),
+        tags: { Product: 'Kollect', Environment: 'production', Trigger: 'sqs' },
+        actions: [],
+        metadata: { runtime: 'python3.12', memorySizeMb: 1024, timeoutSec: 60, estimatedMonthlyUsd: 14.2 },
+      },
+      {
+        id: 'voiz-tts-stream-router',
+        name: 'voiz-tts-stream-router',
+        service: 'lambda',
+        serviceName: 'Lambda',
+        type: 'python3.12 (2048 MB)',
+        region: 'us-west-2',
+        status: 'Active',
+        launchTime: daysAgo(12),
+        tags: { Product: 'Voiz', Environment: 'production', Trigger: 's3-put' },
+        actions: [],
+        metadata: { runtime: 'python3.12', memorySizeMb: 2048, timeoutSec: 180, estimatedMonthlyUsd: 26.8 },
+      },
+      {
         id: 'cost-anomaly-slack-notifier',
         name: 'cost-anomaly-slack-notifier',
         service: 'lambda',
@@ -260,54 +372,86 @@ function createInitialDemoResources() {
         launchTime: daysAgo(4),
         tags: { Environment: 'production', Team: 'finops', Trigger: 'eventbridge' },
         actions: [],
-        metadata: { runtime: 'nodejs20.x', memorySizeMb: 256, timeoutSec: 15, handler: 'index.handler' },
+        metadata: { runtime: 'nodejs20.x', memorySizeMb: 256, timeoutSec: 15, estimatedMonthlyUsd: 3.1 },
       },
+    ],
+    ecs: [
       {
-        id: 'media-pipeline-transcoder',
-        name: 'media-pipeline-transcoder',
-        service: 'lambda',
-        serviceName: 'Lambda',
-        type: 'python3.12 (2048 MB)',
-        region: 'us-west-2',
-        status: 'Active',
-        launchTime: daysAgo(12),
-        tags: { Environment: 'production', Team: 'ai-ml', Trigger: 's3-put' },
-        actions: [],
-        metadata: { runtime: 'python3.12', memorySizeMb: 2048, timeoutSec: 180, handler: 'app.lambda_handler' },
-      },
-      {
-        id: 'jwt-edge-authorizer',
-        name: 'jwt-edge-authorizer',
-        service: 'lambda',
-        serviceName: 'Lambda',
-        type: 'nodejs20.x (128 MB)',
-        region: 'eu-west-1',
-        status: 'Active',
-        launchTime: daysAgo(29),
-        tags: { Environment: 'production', Team: 'security', Trigger: 'api-gateway' },
-        actions: [],
-        metadata: { runtime: 'nodejs20.x', memorySizeMb: 128, timeoutSec: 5, handler: 'auth.verify' },
-      },
-      {
-        id: 'nightly-parquet-compactor',
-        name: 'nightly-parquet-compactor',
-        service: 'lambda',
-        serviceName: 'Lambda',
-        type: 'python3.12 (1024 MB)',
+        id: 'leadx-campaign-scheduler-svc',
+        name: 'leadx-campaign-scheduler-svc',
+        service: 'ecs',
+        serviceName: 'ECS',
+        type: 'Fargate (2 vCPU · 4 GB)',
         region: 'ap-south-1',
-        status: 'Inactive',
-        launchTime: daysAgo(52),
-        tags: { Environment: 'staging', Team: 'data-eng', Schedule: 'cron-daily' },
+        status: 'running',
+        launchTime: daysAgo(34),
+        tags: { Product: 'LeadX', Environment: 'production' },
         actions: [],
-        metadata: { runtime: 'python3.12', memorySizeMb: 1024, timeoutSec: 300, handler: 'compact.run' },
+        metadata: { desiredCount: 2, launchType: 'FARGATE', hourlyRateUsd: 0.142 },
+      },
+      {
+        id: 'voiz-realtime-turn-engine',
+        name: 'voiz-realtime-turn-engine',
+        service: 'ecs',
+        serviceName: 'ECS',
+        type: 'Fargate (4 vCPU · 8 GB)',
+        region: 'ap-south-1',
+        status: 'running',
+        launchTime: daysAgo(14),
+        tags: { Product: 'Voiz', Environment: 'production' },
+        actions: [],
+        metadata: { desiredCount: 3, launchType: 'FARGATE', hourlyRateUsd: 0.284 },
+      },
+    ],
+    elb: [
+      {
+        id: 'kollect-portal-alb',
+        name: 'kollect-portal-alb',
+        service: 'elb',
+        serviceName: 'ELB',
+        type: 'Application Load Balancer',
+        region: 'ap-south-1',
+        status: 'active',
+        launchTime: daysAgo(90),
+        tags: { Product: 'Kollect', Environment: 'production' },
+        actions: [],
+        metadata: { scheme: 'internet-facing', hourlyRateUsd: 0.044 },
+      },
+    ],
+    nat: [
+      {
+        id: 'nat-0f72b19a4c8d11e01',
+        name: 'shared-egress-nat-ap-south-1',
+        service: 'nat',
+        serviceName: 'NAT Gateway',
+        type: 'Public NAT Gateway',
+        region: 'ap-south-1',
+        status: 'active',
+        launchTime: daysAgo(120),
+        tags: { Environment: 'shared' },
+        actions: [],
+        metadata: { vpcId: 'vpc-0b6621d3', hourlyRateUsd: 0.068 },
+      },
+      {
+        id: 'nat-0c8122e90b33a91a2',
+        name: 'shared-egress-nat-us-east-1',
+        service: 'nat',
+        serviceName: 'NAT Gateway',
+        type: 'Public NAT Gateway',
+        region: 'us-east-1',
+        status: 'active',
+        launchTime: daysAgo(155),
+        tags: {},
+        actions: [],
+        metadata: { vpcId: 'vpc-04a91b7c', hourlyRateUsd: 0.055 },
       },
     ],
   };
 }
 
 /**
- * Generates deterministic, calendar-accurate Month-to-Date daily spend & EOM forecast
- * anchored to the current date so charts look accurate whenever the app is opened.
+ * Generates deterministic, calendar-accurate Month-to-Date daily spend by both
+ * AWS Service AND Predixion AI Product (LeadX, Kollect, Voiz, Extras).
  */
 export function generateDemoCosts(now = new Date()) {
   const year = now.getUTCFullYear();
@@ -320,12 +464,23 @@ export function generateDemoCosts(now = new Date()) {
     'Amazon RDS': 46.8,
     'Amazon S3': 18.2,
     'AWS Lambda': 9.6,
-    'Amazon CloudWatch': 6.4,
+    'Amazon ECS': 15.8,
     'EC2 - Other': 11.1,
+    'Amazon CloudWatch': 6.4,
+  };
+
+  // Product allocation share per day (sums cleanly across LeadX, Kollect, Voiz, Extras)
+  const productShares = {
+    LeadX: 0.34,
+    Voiz: 0.33,
+    Kollect: 0.21,
+    Extras: 0.12,
   };
 
   const dailySpend = [];
+  const dailyProductSpend = [];
   const serviceTotals = Object.fromEntries(Object.keys(serviceWeights).map((s) => [s, 0]));
+  const productTotals = { LeadX: 0, Kollect: 0, Voiz: 0, Extras: 0 };
   let mtdTotal = 0;
 
   for (let day = 1; day <= currentDay; day++) {
@@ -334,7 +489,6 @@ export function generateDemoCosts(now = new Date()) {
     const weekday = dateObj.getUTCDay();
     const isWeekend = weekday === 0 || weekday === 6;
 
-    // Deterministic daily curve with realistic weekday/weekend variance
     const weekendFactor = isWeekend ? 0.81 : 1.04;
     const waveFactor = 0.92 + ((day * 7) % 11) * 0.018;
     const dayServices = {};
@@ -356,6 +510,26 @@ export function generateDemoCosts(now = new Date()) {
       total: daySum,
       services: dayServices,
     });
+
+    const leadxDay = Number((daySum * (productShares.LeadX + ((day % 3) - 1) * 0.012)).toFixed(2));
+    const voizDay = Number((daySum * (productShares.Voiz + ((day % 4) - 1.5) * 0.01)).toFixed(2));
+    const kollectDay = Number((daySum * productShares.Kollect).toFixed(2));
+    const extrasDay = Number(Math.max(0, daySum - leadxDay - voizDay - kollectDay).toFixed(2));
+
+    productTotals.LeadX = Number((productTotals.LeadX + leadxDay).toFixed(2));
+    productTotals.Voiz = Number((productTotals.Voiz + voizDay).toFixed(2));
+    productTotals.Kollect = Number((productTotals.Kollect + kollectDay).toFixed(2));
+    productTotals.Extras = Number((productTotals.Extras + extrasDay).toFixed(2));
+
+    dailyProductSpend.push({
+      date: dateStr,
+      label: dateStr.slice(5),
+      total: daySum,
+      LeadX: leadxDay,
+      Kollect: kollectDay,
+      Voiz: voizDay,
+      Extras: extrasDay,
+    });
   }
 
   const dailyAverage = Number((mtdTotal / currentDay).toFixed(2));
@@ -370,6 +544,13 @@ export function generateDemoCosts(now = new Date()) {
       sharePercent: mtdTotal > 0 ? Number(((cost / mtdTotal) * 100).toFixed(1)) : 0,
     }))
     .sort((a, b) => b.cost - a.cost);
+
+  const productBreakdown = Object.entries(productTotals).map(([product, cost]) => ({
+    product,
+    cost: Number(cost.toFixed(2)),
+    projectedMonthlyUsd: Number(((cost / currentDay) * daysInMonth * 1.035).toFixed(2)),
+    sharePercent: mtdTotal > 0 ? Number(((cost / mtdTotal) * 100).toFixed(1)) : 0,
+  }));
 
   const periodStart = `${year}-${String(month + 1).padStart(2, '0')}-01`;
   const periodEnd = new Date(Date.UTC(year, month, currentDay + 1)).toISOString().slice(0, 10);
@@ -391,7 +572,9 @@ export function generateDemoCosts(now = new Date()) {
     daysElapsed: currentDay,
     daysInMonth,
     dailySpend,
+    dailyProductSpend,
     serviceBreakdown,
+    productBreakdown,
   };
 }
 
@@ -420,6 +603,13 @@ export class DemoMockStore {
     const target = this.findResource(serviceId, resourceId);
     if (!target) return null;
     target.status = nextStatus;
+    return structuredClone(target);
+  }
+
+  updateResourceProductTag(serviceId, resourceId, product) {
+    const target = this.findResource(serviceId, resourceId);
+    if (!target) return null;
+    target.tags = { ...(target.tags || {}), Product: product };
     return structuredClone(target);
   }
 }

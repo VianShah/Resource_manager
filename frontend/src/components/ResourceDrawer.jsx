@@ -13,6 +13,7 @@ import {
   DollarSign,
 } from 'lucide-react';
 import { StatusBadge, formatUptime } from './ResourceTable.jsx';
+import { PRODUCT_ORDER, ProductBadge } from './ProductPortfolioCards.jsx';
 
 function buildAwsConsoleUrl(resource) {
   if (!resource) return null;
@@ -27,6 +28,12 @@ function buildAwsConsoleUrl(resource) {
       return `https://${r}.console.aws.amazon.com/rds/home?region=${r}#database:id=${id};is-cluster=false`;
     case 'lambda':
       return `https://${r}.console.aws.amazon.com/lambda/home?region=${r}#/functions/${id}`;
+    case 'nat':
+      return `https://${r}.console.aws.amazon.com/vpc/home?region=${r}#NatGatewayDetails:natGatewayId=${id}`;
+    case 'ecs':
+      return `https://${r}.console.aws.amazon.com/ecs/v2/clusters?region=${r}`;
+    case 'elb':
+      return `https://${r}.console.aws.amazon.com/ec2/home?region=${r}#LoadBalancers:`;
     default:
       return null;
   }
@@ -38,6 +45,7 @@ export default function ResourceDrawer({
   events = [],
   onClose,
   onOpenActionModal,
+  onReassignProduct,
 }) {
   const [copiedKey, setCopiedKey] = useState(null);
 
@@ -96,6 +104,7 @@ export default function ResourceDrawer({
                 {resource.region}
               </span>
               <StatusBadge status={resource.status} />
+              <ProductBadge product={resource.product || 'Extras'} />
             </div>
             <h3 className="mt-2.5 truncate text-base font-semibold" title={resource.name}>
               {resource.name}
@@ -127,8 +136,28 @@ export default function ResourceDrawer({
 
         {/* Body */}
         <div className="flex-1 space-y-5 overflow-y-auto p-5 text-xs">
-          {/* Quick Actions & AWS Console Link */}
+          {/* Quick Actions, Reassign Product & AWS Console Link */}
           <div className="flex flex-wrap items-center gap-2">
+            {onReassignProduct && (
+              <div className="cp-subcard inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                  Product:
+                </span>
+                <select
+                  value={resource.product || 'Extras'}
+                  onChange={(e) => onReassignProduct(resource, e.target.value)}
+                  className="bg-transparent font-mono text-xs font-semibold text-[#FF9900] outline-none"
+                  aria-label="Reassign Product Tag"
+                >
+                  {PRODUCT_ORDER.map((prod) => (
+                    <option key={prod} value={prod} className="bg-[#111114] text-zinc-100">
+                      {prod}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {resource.service === 'ec2' && (
               <>
                 <button
@@ -193,6 +222,11 @@ export default function ResourceDrawer({
                 <div className="font-mono text-[11px] text-[var(--cp-muted)]">
                   ${Number(resource.estimatedHourlyUsd || 0).toFixed(4)}/hr on-demand est.
                 </div>
+                {resource.classificationSource && (
+                  <div className="mt-1 font-mono text-[10px] text-zinc-500">
+                    Rule: <span className="text-zinc-300">{resource.classificationSource}</span>
+                  </div>
+                )}
               </div>
               <div className="flex h-10 items-end gap-1">
                 {sevenDaySeries.map((val, idx) => (
@@ -203,6 +237,49 @@ export default function ResourceDrawer({
                     style={{ height: `${Math.max(18, Math.round((val / maxBar) * 100))}%` }}
                   />
                 ))}
+              </div>
+            </div>
+            {/* Simulated / Telemetry CPU & Memory Sparkline */}
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-zinc-800/80 pt-3">
+              <div>
+                <div className="flex items-center justify-between font-mono text-[10px] text-zinc-400">
+                  <span>CPU Utilization</span>
+                  <span className="text-cyan-400">
+                    {['running', 'available', 'active'].includes(lowerStatus) ? '38%' : '0%'}
+                  </span>
+                </div>
+                <div className="mt-1 flex h-4 items-end gap-0.5">
+                  {(['running', 'available', 'active'].includes(lowerStatus)
+                    ? [26, 34, 42, 31, 48, 39, 35, 38]
+                    : [4, 4, 4, 4, 4, 4, 4, 4]
+                  ).map((pct, i) => (
+                    <div
+                      key={i}
+                      className="flex-1 rounded-t bg-cyan-500/70"
+                      style={{ height: `${pct}%` }}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="flex items-center justify-between font-mono text-[10px] text-zinc-400">
+                  <span>Memory Pressure</span>
+                  <span className="text-indigo-300">
+                    {['running', 'available', 'active'].includes(lowerStatus) ? '54%' : '0%'}
+                  </span>
+                </div>
+                <div className="mt-1 flex h-4 items-end gap-0.5">
+                  {(['running', 'available', 'active'].includes(lowerStatus)
+                    ? [46, 51, 49, 55, 58, 52, 53, 54]
+                    : [4, 4, 4, 4, 4, 4, 4, 4]
+                  ).map((pct, i) => (
+                    <div
+                      key={i}
+                      className="flex-1 rounded-t bg-indigo-400/75"
+                      style={{ height: `${pct}%` }}
+                    />
+                  ))}
+                </div>
               </div>
             </div>
           </div>

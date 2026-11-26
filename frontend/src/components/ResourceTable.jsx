@@ -17,13 +17,22 @@ import {
   ArrowDown,
   PanelRightOpen,
   Layers,
+  ChevronDown,
+  ChevronRight,
+  Network,
+  Boxes,
+  Share2,
 } from 'lucide-react';
+import { PRODUCT_ORDER, PRODUCT_THEME, ProductBadge } from './ProductPortfolioCards.jsx';
 
 const SERVICE_META = {
   ec2: { label: 'EC2', icon: Server, badge: 'bg-[#FF9900]/15 text-[#FF9900] border-[#FF9900]/30' },
   s3: { label: 'S3', icon: HardDrive, badge: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
   rds: { label: 'RDS', icon: Database, badge: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30' },
   lambda: { label: 'Lambda', icon: Zap, badge: 'bg-violet-500/15 text-violet-400 border-violet-500/30' },
+  ecs: { label: 'ECS', icon: Boxes, badge: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' },
+  elb: { label: 'ELB', icon: Share2, badge: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
+  nat: { label: 'NAT', icon: Network, badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
 };
 
 const TRANSITIONAL_STATES = new Set([
@@ -106,6 +115,8 @@ export default function ResourceTable({
   loading,
   searchQuery,
   onSearchChange,
+  productFilter = 'all',
+  onProductFilterChange,
   serviceFilter,
   onServiceFilterChange,
   statusFilter,
@@ -116,11 +127,14 @@ export default function ResourceTable({
   onQuickFilterChange,
   onOpenActionModal,
   onInspectResource,
+  onReassignProduct,
 }) {
   const [copiedId, setCopiedId] = useState(null);
   const [sortBy, setSortBy] = useState('estimatedMonthlyUsd');
   const [sortDir, setSortDir] = useState('desc');
-  const [groupBy, setGroupBy] = useState('flat'); // 'flat' | 'service' | 'region' | 'status'
+  const [groupBy, setGroupBy] = useState('product'); // 'product' | 'flat' | 'service' | 'region' | 'status'
+  const [collapsedGroups, setCollapsedGroups] = useState({});
+  const [reassigningKey, setReassigningKey] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -129,9 +143,18 @@ export default function ResourceTable({
   }, []);
 
   const serviceCounts = useMemo(() => {
-    const counts = { all: resources.length, ec2: 0, s3: 0, rds: 0, lambda: 0 };
+    const counts = { all: resources.length, ec2: 0, s3: 0, rds: 0, lambda: 0, ecs: 0, nat: 0, elb: 0 };
     for (const r of resources) {
       counts[r.service] = (counts[r.service] || 0) + 1;
+    }
+    return counts;
+  }, [resources]);
+
+  const productCounts = useMemo(() => {
+    const counts = { all: resources.length, LeadX: 0, Kollect: 0, Voiz: 0, Extras: 0 };
+    for (const r of resources) {
+      const pid = PRODUCT_ORDER.includes(r.product) ? r.product : 'Extras';
+      counts[pid] = (counts[pid] || 0) + 1;
     }
     return counts;
   }, [resources]);
@@ -143,6 +166,8 @@ export default function ResourceTable({
   const filteredResources = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const filtered = resources.filter((item) => {
+      const itemProduct = item.product || 'Extras';
+      if (productFilter !== 'all' && itemProduct !== productFilter) return false;
       if (serviceFilter !== 'all' && item.service !== serviceFilter) return false;
       if (regionFilter !== 'all' && item.region !== regionFilter) return false;
 
@@ -169,6 +194,7 @@ export default function ResourceTable({
         String(item.region || '').toLowerCase().includes(q) ||
         String(item.type || '').toLowerCase().includes(q) ||
         String(item.service || '').toLowerCase().includes(q) ||
+        itemProduct.toLowerCase().includes(q) ||
         tagHit
       );
     });
@@ -187,30 +213,52 @@ export default function ResourceTable({
       const vb = String(b[sortBy] || '').toLowerCase();
       return va.localeCompare(vb) * mult || String(a.name || '').localeCompare(String(b.name || ''));
     });
-  }, [resources, searchQuery, serviceFilter, statusFilter, regionFilter, quickFilter, sortBy, sortDir]);
+  }, [resources, searchQuery, productFilter, serviceFilter, statusFilter, regionFilter, quickFilter, sortBy, sortDir]);
 
   const maxMonthlyCost = useMemo(() => {
     return Math.max(10, ...filteredResources.map((r) => Number(r.estimatedMonthlyUsd || 0)));
   }, [filteredResources]);
 
   const groupedRows = useMemo(() => {
-    if (groupBy === 'flat') return [{ key: 'all', label: null, items: filteredResources }];
+    if (groupBy === 'flat') return [{ key: 'all', label: null, subtotalMonthly: 0, runningCount: 0, items: filteredResources }];
     const map = new Map();
+    if (groupBy === 'product') {
+      for (const p of PRODUCT_ORDER) {
+        if (productFilter === 'all' || productFilter === p) map.set(p, []);
+      }
+    }
     for (const item of filteredResources) {
       const k =
-        groupBy === 'service'
-          ? item.serviceName || item.service.toUpperCase()
-          : groupBy === 'region'
-            ? item.region
-            : String(item.status || 'unknown');
+        groupBy === 'product'
+          ? item.product || 'Extras'
+          : groupBy === 'service'
+            ? item.serviceName || item.service.toUpperCase()
+            : groupBy === 'region'
+              ? item.region
+              : String(item.status || 'unknown');
       if (!map.has(k)) map.set(k, []);
       map.get(k).push(item);
     }
-    return Array.from(map.entries()).map(([key, items]) => ({ key, label: key, items }));
-  }, [filteredResources, groupBy]);
+    return Array.from(map.entries())
+      .filter(([, items]) => items.length > 0)
+      .map(([key, items]) => {
+        const subtotalMonthly = items.reduce((s, r) => s + Number(r.estimatedMonthlyUsd || 0), 0);
+        const runningCount = items.filter((r) =>
+          ['running', 'available', 'active'].includes(String(r.status || '').toLowerCase())
+        ).length;
+        return {
+          key,
+          label: key,
+          subtotalMonthly: Number(subtotalMonthly.toFixed(2)),
+          runningCount,
+          items,
+        };
+      });
+  }, [filteredResources, groupBy, productFilter]);
 
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
+    productFilter !== 'all' ||
     serviceFilter !== 'all' ||
     statusFilter !== 'all' ||
     regionFilter !== 'all' ||
@@ -234,10 +282,26 @@ export default function ResourceTable({
 
   function resetAllFilters() {
     onSearchChange('');
+    onProductFilterChange?.('all');
     onServiceFilterChange('all');
     onStatusFilterChange('all');
     onRegionFilterChange('all');
     onQuickFilterChange('all');
+  }
+
+  function toggleGroupCollapse(groupKey) {
+    setCollapsedGroups((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }));
+  }
+
+  async function handleInlineReassign(item, nextProduct) {
+    if (!onReassignProduct || nextProduct === (item.product || 'Extras')) return;
+    const rowKey = `${item.service}:${item.region}:${item.id}`;
+    setReassigningKey(rowKey);
+    try {
+      await onReassignProduct(item, nextProduct);
+    } finally {
+      setReassigningKey((curr) => (curr === rowKey ? null : curr));
+    }
   }
 
   return (
@@ -287,6 +351,7 @@ export default function ResourceTable({
                 className="bg-transparent text-xs outline-none"
                 aria-label="Group resources by"
               >
+                <option value="product" className="bg-[#111114]">Group by Product</option>
                 <option value="flat" className="bg-[#111114]">Flat List</option>
                 <option value="service" className="bg-[#111114]">Group by Service</option>
                 <option value="region" className="bg-[#111114]">Group by Region</option>
@@ -298,8 +363,31 @@ export default function ResourceTable({
 
         {/* Multi-Filter Pills */}
         <div className="flex flex-wrap items-center gap-2">
+          {onProductFilterChange && (
+            <div className="cp-subcard flex flex-wrap items-center gap-1 rounded-xl p-1">
+              {['all', ...PRODUCT_ORDER].map((prod) => {
+                const active = productFilter === prod;
+                return (
+                  <button
+                    key={prod}
+                    type="button"
+                    onClick={() => onProductFilterChange(prod)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                      active
+                        ? 'bg-[#252F3E] font-semibold text-[#FF9900] ring-1 ring-[#FF9900]/45'
+                        : 'text-[var(--cp-muted)] hover:text-[var(--cp-text)]'
+                    }`}
+                  >
+                    <span>{prod === 'all' ? 'All Products' : prod}</span>
+                    <span className="font-mono text-[10px] opacity-80">{productCounts[prod] ?? 0}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <div className="cp-subcard flex flex-wrap items-center gap-1 rounded-xl p-1">
-            {['all', 'ec2', 's3', 'rds', 'lambda'].map((svc) => {
+            {['all', 'ec2', 's3', 'rds', 'lambda', 'ecs', 'nat', 'elb'].map((svc) => {
               const active = serviceFilter === svc;
               const label = svc === 'all' ? 'All Services' : SERVICE_META[svc]?.label || svc.toUpperCase();
               return (
@@ -410,6 +498,9 @@ export default function ResourceTable({
           <thead>
             <tr className="border-b border-[var(--cp-border)] bg-[var(--cp-bg)]/50">
               <th className="px-4 py-3">
+                <SortHeader label="Product" column="product" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
+              </th>
+              <th className="px-4 py-3">
                 <SortHeader label="Status & Service" column="status" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
               </th>
               <th className="px-4 py-3">
@@ -427,34 +518,59 @@ export default function ResourceTable({
               <th className="px-4 py-3">
                 <SortHeader label="Est. Hourly / Monthly" column="estimatedMonthlyUsd" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
               </th>
-              <th className="px-4 py-3 text-right">Quick Actions</th>
+              <th className="px-4 py-3 text-right">Actions &amp; Reassign</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--cp-border)]">
             {loading && resources.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-12 text-center text-[var(--cp-muted)]">
+                <td colSpan={8} className="px-4 py-12 text-center text-[var(--cp-muted)]">
                   <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-[#FF9900]" />
                   Discovering live AWS resources across selected regions...
                 </td>
               </tr>
             ) : filteredResources.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-12 text-center text-[var(--cp-muted)]">
+                <td colSpan={8} className="px-4 py-12 text-center text-[var(--cp-muted)]">
                   No resources match the current search and filter criteria.
                 </td>
               </tr>
             ) : (
-              groupedRows.map((group) => (
+              groupedRows.map((group) => {
+                const isCollapsed = Boolean(group.label && collapsedGroups[group.key]);
+                const prodTheme = groupBy === 'product' ? PRODUCT_THEME[group.key] : null;
+                return (
                 <React.Fragment key={group.key}>
                   {group.label && (
-                    <tr className="bg-[#252F3E]/40">
-                      <td colSpan={7} className="px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#FF9900]">
-                        {group.label} ({group.items.length})
+                    <tr
+                      onClick={() => toggleGroupCollapse(group.key)}
+                      className="cursor-pointer bg-[#252F3E]/45 transition hover:bg-[#252F3E]/70"
+                    >
+                      <td colSpan={8} className="px-4 py-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-white">
+                            {isCollapsed ? (
+                              <ChevronRight className="h-3.5 w-3.5 text-[#FF9900]" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5 text-[#FF9900]" />
+                            )}
+                            {prodTheme ? (
+                              <ProductBadge product={group.key} size="xs" />
+                            ) : (
+                              <span className="text-[#FF9900]">{group.label}</span>
+                            )}
+                            <span className="text-zinc-400">
+                              ({group.items.length} resources · {group.runningCount} active)
+                            </span>
+                          </div>
+                          <div className="font-mono text-xs font-bold text-[#FF9900] tabular-nums">
+                            Subtotal: ${Number(group.subtotalMonthly || 0).toFixed(2)}/mo
+                          </div>
+                        </div>
                       </td>
                     </tr>
                   )}
-                  {group.items.map((item) => {
+                  {!isCollapsed && group.items.map((item) => {
                     const svcMeta = SERVICE_META[item.service] || SERVICE_META.ec2;
                     const Icon = svcMeta.icon;
                     const rowKey = `${item.service}:${item.region}:${item.id}`;
@@ -462,6 +578,7 @@ export default function ResourceTable({
                     const isTransitional = TRANSITIONAL_STATES.has(lowerStatus);
                     const isEc2 = item.service === 'ec2';
                     const envTag = item.tags?.Environment || item.tags?.Env || item.tags?.Stage || null;
+                    const itemProduct = item.product || 'Extras';
                     const monthly = Number(item.estimatedMonthlyUsd || 0);
                     const hourly = Number(item.estimatedHourlyUsd || 0);
                     const intensityPct = Math.min(100, Math.round((monthly / maxMonthlyCost) * 100));
@@ -472,6 +589,17 @@ export default function ResourceTable({
                         onClick={() => onInspectResource(item)}
                         className="group cursor-pointer transition hover:bg-[#FF9900]/[0.04]"
                       >
+                        <td className="px-4 py-3">
+                          <div className="flex flex-col items-start gap-1">
+                            <ProductBadge product={itemProduct} size="xs" />
+                            {item.classificationSource && (
+                              <span className="font-mono text-[9px] text-zinc-500">
+                                {item.classificationSource}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
                         <td className="px-4 py-3">
                           <div className="flex flex-col items-start gap-1.5">
                             <StatusBadge status={item.status} />
@@ -556,54 +684,76 @@ export default function ResourceTable({
                         </td>
 
                         <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
-                          {isEc2 ? (
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                disabled={isTransitional || lowerStatus === 'running'}
-                                onClick={() => onOpenActionModal(item, 'start')}
-                                title="Start EC2 Instance"
-                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[11px] font-medium text-emerald-400 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-30"
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            {isEc2 && (
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={isTransitional || lowerStatus === 'running'}
+                                  onClick={() => onOpenActionModal(item, 'start')}
+                                  title="Start EC2 Instance"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[11px] font-medium text-emerald-400 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-30"
+                                >
+                                  <Play className="h-3 w-3" />
+                                  <span>Start</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isTransitional || lowerStatus === 'stopped'}
+                                  onClick={() => onOpenActionModal(item, 'stop')}
+                                  title="Stop EC2 Instance"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] font-medium text-rose-400 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-30"
+                                >
+                                  <Square className="h-3 w-3" />
+                                  <span>Stop</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isTransitional || lowerStatus !== 'running'}
+                                  onClick={() => onOpenActionModal(item, 'reboot')}
+                                  title="Reboot EC2 Instance"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] font-medium text-amber-400 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-30"
+                                >
+                                  <RotateCw className="h-3 w-3" />
+                                  <span>Reboot</span>
+                                </button>
+                              </div>
+                            )}
+
+                            {onReassignProduct && (
+                              <select
+                                value={itemProduct}
+                                disabled={reassigningKey === rowKey}
+                                onChange={(e) => handleInlineReassign(item, e.target.value)}
+                                title={
+                                  itemProduct === 'Extras'
+                                    ? 'Reassign Extras resource to LeadX, Kollect, or Voiz'
+                                    : 'Reassign Product Tag'
+                                }
+                                aria-label={`Reassign product for ${item.name}`}
+                                className={`rounded-lg border px-2 py-1 font-mono text-[11px] outline-none transition ${
+                                  itemProduct === 'Extras'
+                                    ? 'border-[#FF9900]/50 bg-[#FF9900]/10 font-semibold text-[#FF9900] hover:bg-[#FF9900]/20'
+                                    : 'cp-subcard text-zinc-300 hover:border-zinc-600'
+                                }`}
                               >
-                                <Play className="h-3 w-3" />
-                                <span>Start</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isTransitional || lowerStatus === 'stopped'}
-                                onClick={() => onOpenActionModal(item, 'stop')}
-                                title="Stop EC2 Instance"
-                                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] font-medium text-rose-400 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-30"
-                              >
-                                <Square className="h-3 w-3" />
-                                <span>Stop</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isTransitional || lowerStatus !== 'running'}
-                                onClick={() => onOpenActionModal(item, 'reboot')}
-                                title="Reboot EC2 Instance"
-                                className="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] font-medium text-amber-400 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-30"
-                              >
-                                <RotateCw className="h-3 w-3" />
-                                <span>Reboot</span>
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => onInspectResource(item)}
-                              className="cp-subcard rounded-lg px-2.5 py-1 font-mono text-[11px] text-[var(--cp-muted)] transition hover:border-[#FF9900]/50 hover:text-[var(--cp-text)]"
-                            >
-                              Inspect
-                            </button>
-                          )}
+                                {PRODUCT_ORDER.map((prod) => (
+                                  <option key={prod} value={prod} className="bg-[#111114] text-zinc-100">
+                                    {itemProduct === 'Extras' && prod !== 'Extras'
+                                      ? `-> ${prod}`
+                                      : prod}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
                   })}
                 </React.Fragment>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>

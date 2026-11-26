@@ -3,6 +3,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { enrichResourceWithCost } from './pricingEstimator.js';
+import { defaultProductClassifier } from './productClassifier.js';
+import { listSupplementalInfraResources } from '../plugins/_infraNetwork.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLUGINS_DIR = path.resolve(__dirname, '../plugins');
@@ -31,8 +33,9 @@ export function normalizeTags(rawTags) {
  * Discovers and manages modular AWS service adapter plugins in /backend/plugins/*.js.
  */
 export class PluginRegistry {
-  constructor({ pluginsDir = PLUGINS_DIR } = {}) {
+  constructor({ pluginsDir = PLUGINS_DIR, productClassifier = defaultProductClassifier } = {}) {
     this.pluginsDir = pluginsDir;
+    this.productClassifier = productClassifier;
     this.plugins = new Map();
   }
 
@@ -96,8 +99,26 @@ export class PluginRegistry {
       }
     });
 
+    const wantsSupplemental =
+      services.length === 0 || services.some((s) => ['ecs', 'elb', 'nat'].includes(s));
+    if (wantsSupplemental) {
+      try {
+        const infra = await listSupplementalInfraResources({ regions, demoMode, mockStore });
+        const filteredInfra =
+          services.length === 0 ? infra : infra.filter((item) => services.includes(item.service));
+        resources.push(...filteredInfra);
+      } catch {
+        // Non-fatal if supplemental infra discovery is unavailable
+      }
+    }
+
     resources.sort((a, b) => a.service.localeCompare(b.service) || a.name.localeCompare(b.name));
-    return { resources: resources.map(enrichResourceWithCost), errors };
+    return {
+      resources: resources.map((res) =>
+        this.productClassifier.classifyResource(enrichResourceWithCost(res))
+      ),
+      errors,
+    };
   }
 
   async performAction({

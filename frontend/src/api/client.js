@@ -20,15 +20,31 @@ export function fetchHealth() {
   return requestJson('/api/health');
 }
 
-export function fetchResources({ regions = [], services = [], search = '', status = '', notify = false } = {}) {
+export function fetchResources({ regions = [], services = [], product = '', search = '', status = '', notify = false } = {}) {
   const params = new URLSearchParams();
   if (regions.length > 0) params.set('regions', regions.join(','));
   if (services.length > 0) params.set('services', services.join(','));
+  if (product && product !== 'all') params.set('product', product);
   if (search) params.set('search', search);
   if (status && status !== 'all') params.set('status', status);
   if (notify) params.set('notify', 'true');
   const qs = params.toString();
   return requestJson(`/api/resources${qs ? `?${qs}` : ''}`);
+}
+
+export function fetchProducts({ regions = [], excludeCredits = true } = {}) {
+  const params = new URLSearchParams();
+  if (regions.length > 0) params.set('regions', regions.join(','));
+  params.set('excludeCredits', String(Boolean(excludeCredits)));
+  const qs = params.toString();
+  return requestJson(`/api/products${qs ? `?${qs}` : ''}`);
+}
+
+export function reassignResourceProduct({ service, id, product, region }) {
+  return requestJson(`/api/resources/${encodeURIComponent(service)}/${encodeURIComponent(id)}/product`, {
+    method: 'POST',
+    body: JSON.stringify({ product, region }),
+  });
 }
 
 export function fetchCosts({ forceRefresh = false, excludeCredits = true } = {}) {
@@ -95,10 +111,11 @@ export function askLearningAssistant({ prompt, history = [] }) {
   });
 }
 
-export function buildExportUrl({ format = 'csv', regions = [], services = [], search = '', status = '' } = {}) {
+export function buildExportUrl({ format = 'csv', regions = [], services = [], product = '', search = '', status = '' } = {}) {
   const params = new URLSearchParams({ format });
   if (regions.length > 0) params.set('regions', regions.join(','));
   if (services.length > 0) params.set('services', services.join(','));
+  if (product && product !== 'all') params.set('product', product);
   if (search) params.set('search', search);
   if (status && status !== 'all') params.set('status', status);
   return `${API_BASE}/api/export?${params.toString()}`;

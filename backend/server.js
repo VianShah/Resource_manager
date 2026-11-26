@@ -17,6 +17,9 @@ import { pluginRegistry as defaultPluginRegistry } from './core/pluginRegistry.j
 import { formatResourcesCsv } from './core/exportFormatter.js';
 import { buildFinOpsInsights, answerFinOpsQuestion } from './core/aiAdvisor.js';
 import { defaultLearningService } from './core/learningCenter.js';
+import { defaultProductClassifier } from './core/productClassifier.js';
+import { enrichResourceWithCost } from './core/pricingEstimator.js';
+import { applyLiveAwsProductTag } from './core/awsTagUpdater.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -44,11 +47,16 @@ function parseCommaList(value) {
     .filter(Boolean);
 }
 
-function filterResources(resources, { search = '', status = '' } = {}) {
+function filterResources(resources, { search = '', status = '', product = '' } = {}) {
   const q = search.trim().toLowerCase();
   const s = status.trim().toLowerCase();
+  const p = product.trim().toLowerCase();
 
   return resources.filter((item) => {
+    if (p && p !== 'all' && String(item.product || 'Extras').toLowerCase() !== p) {
+      return false;
+    }
+
     if (s && s !== 'all') {
       if (s === 'transitional') {
         if (!['pending', 'stopping', 'rebooting', 'starting', 'modifying'].includes(item.status.toLowerCase())) {
@@ -70,6 +78,7 @@ function filterResources(resources, { search = '', status = '' } = {}) {
       item.region.toLowerCase().includes(q) ||
       item.type.toLowerCase().includes(q) ||
       item.service.toLowerCase().includes(q) ||
+      String(item.product || '').toLowerCase().includes(q) ||
       tagMatch
     );
   });
@@ -84,7 +93,11 @@ export async function createApp({
   mockStore = defaultMockStore,
   credentialDetector = detectAwsCredentials,
   learningService = defaultLearningService,
+  productClassifier = defaultProductClassifier,
 } = {}) {
+  if (productClassifier && pluginRegistry) {
+    pluginRegistry.productClassifier = productClassifier;
+  }
   await pluginRegistry.loadPlugins();
 
   const app = express();
@@ -209,6 +222,7 @@ export async function createApp({
       const filtered = filterResources(rawResources, {
         search: req.query.search || '',
         status: req.query.status || '',
+        product: req.query.product || '',
       });
 
       const syncedAt = new Date().toISOString();
@@ -224,6 +238,7 @@ export async function createApp({
       res.json({
         resources: filtered,
         totalDiscovered: rawResources.length,
+        productSummary: productClassifier.summarizeByProduct({ resources: rawResources }),
         meta: {
           count: filtered.length,
           demoMode: state.demoMode,
@@ -262,6 +277,106 @@ export async function createApp({
         accepted: true,
         action,
         resource: result,
+        demoMode: state.demoMode,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/resources/:service/:id/product', async (req, res, next) => {
+    try {
+      const { service, id } = req.params;
+      const { product, region } = req.body || {};
+
+      const canonical = productClassifier.normalizeProductName(product);
+      if (!canonical) {
+        return res.status(400).json({
+          error: 'Valid product is required (LeadX, Kollect, Voiz, or Extras).',
+        });
+      }
+
+      let target = null;
+      if (state.demoMode) {
+        const updatedMock = mockStore.updateResourceProductTag(service, id, canonical);
+        if (!updatedMock) {
+          return res.status(404).json({ error: `Resource ${service}/${id} not found.` });
+        }
+        target = updatedMock;
+      } else {
+        const { resources: rawResources } = await getCachedInventory({
+          regions: region ? [region] : activeDefaultRegions,
+        });
+        target = rawResources.find((r) => r.service === service && r.id === id) || null;
+        if (!target) {
+          target = { id, name: id, service, serviceName: service.toUpperCase(), region: region || activeDefaultRegions[0], tags: {} };
+        }
+      }
+
+      let syncedToAws = false;
+      let awsTagWarning = null;
+      if (!state.demoMode) {
+        const liveResult = await applyLiveAwsProductTag({ resource: target, product: canonical });
+        syncedToAws = liveResult.syncedToAws;
+        awsTagWarning = liveResult.warning;
+      } else {
+        syncedToAws = true;
+      }
+
+      await productClassifier.setOverride(target, canonical);
+      const updatedTags = { ...(target.tags || {}), Product: canonical };
+      const reclassified = productClassifier.classifyResource(
+        enrichResourceWithCost({ ...target, tags: updatedTags })
+      );
+
+      state.inventoryCache.clear();
+      sseEmitter.emit('resource:updated', {
+        service,
+        resourceId: id,
+        region: reclassified.region,
+        action: 'reassign-product',
+        product: canonical,
+        status: reclassified.status,
+        resource: reclassified,
+      });
+
+      res.json({
+        updated: true,
+        product: canonical,
+        syncedToAws,
+        awsTagWarning,
+        resource: reclassified,
+        demoMode: state.demoMode,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/products', async (req, res, next) => {
+    try {
+      const regions = parseCommaList(req.query.regions);
+      const effectiveRegions = regions.length > 0 ? regions : activeDefaultRegions;
+      const excludeCredits =
+        req.query.excludeCredits !== undefined
+          ? req.query.excludeCredits === 'true'
+          : process.env.COST_EXCLUDE_CREDITS !== 'false';
+      const credentials = state.demoMode ? { accountId: 'demo' } : await credentialDetector();
+
+      const [{ resources }, costData] = await Promise.all([
+        getCachedInventory({ regions: effectiveRegions }),
+        costService
+          .getCosts({
+            demoMode: state.demoMode,
+            accountId: credentials.accountId || 'default',
+            excludeCredits,
+          })
+          .catch(() => null),
+      ]);
+
+      res.json({
+        ...productClassifier.summarizeByProduct({ resources, costData }),
+        rules: productClassifier.getRules(),
         demoMode: state.demoMode,
       });
     } catch (err) {
@@ -438,15 +553,20 @@ export async function createApp({
       const filtered = filterResources(rawResources, {
         search: req.query.search || '',
         status: req.query.status || '',
+        product: req.query.product || '',
+      });
+      const productSummary = productClassifier.summarizeByProduct({
+        resources: rawResources,
+        costData: costs,
       });
 
       const dateSlug = new Date().toISOString().slice(0, 10);
       if (format === 'csv') {
-        const csv = formatResourcesCsv(filtered, costs);
+        const csv = formatResourcesCsv(filtered, costs, productSummary);
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader(
           'Content-Disposition',
-          `attachment; filename="aws-resources-${dateSlug}.csv"`
+          `attachment; filename="cloudpulse-product-report-${dateSlug}.csv"`
         );
         return res.send(csv);
       }
@@ -454,15 +574,17 @@ export async function createApp({
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader(
         'Content-Disposition',
-        `attachment; filename="aws-resources-${dateSlug}.json"`
+        `attachment; filename="cloudpulse-product-report-${dateSlug}.json"`
       );
       return res.send(
         JSON.stringify(
           {
             exportedAt: new Date().toISOString(),
+            organization: 'Predixion AI',
             demoMode: state.demoMode,
             regions: effectiveRegions,
             count: filtered.length,
+            productSummary,
             resources: filtered,
             costSummary: costs,
           },

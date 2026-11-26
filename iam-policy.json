@@ -15,23 +15,36 @@
       "Action": [
         "ec2:DescribeInstances",
         "ec2:DescribeRegions",
+        "ec2:DescribeNatGateways",
+        "ec2:DescribeVolumes",
         "s3:ListAllMyBuckets",
         "s3:GetBucketLocation",
         "s3:GetBucketTagging",
         "rds:DescribeDBInstances",
         "rds:ListTagsForResource",
         "lambda:ListFunctions",
-        "lambda:ListTags"
+        "lambda:ListTags",
+        "ecs:ListClusters",
+        "elasticloadbalancing:DescribeLoadBalancers",
+        "tag:GetResources"
       ],
       "Resource": "*"
     },
     {
-      "Sid": "EC2LifecycleActions",
+      "Sid": "ResourceLifecycleAndProductTagging",
       "Effect": "Allow",
       "Action": [
         "ec2:StartInstances",
         "ec2:StopInstances",
-        "ec2:RebootInstances"
+        "ec2:RebootInstances",
+        "ec2:CreateTags",
+        "rds:StartDBInstance",
+        "rds:StopDBInstance",
+        "rds:RebootDBInstance",
+        "rds:AddTagsToResource",
+        "s3:PutBucketTagging",
+        "lambda:TagResource",
+        "tag:TagResources"
       ],
       "Resource": "*"
     },

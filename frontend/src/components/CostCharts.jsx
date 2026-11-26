@@ -15,7 +15,8 @@ import {
   Pie,
   Cell,
 } from 'recharts';
-import { BarChart3, TrendingUp, ChevronDown, ChevronUp, Sparkles, Server, Activity } from 'lucide-react';
+import { BarChart3, TrendingUp, ChevronDown, ChevronUp, Sparkles, Server, Activity, Layers } from 'lucide-react';
+import { PRODUCT_ORDER, PRODUCT_THEME } from './ProductPortfolioCards.jsx';
 
 const SERVICE_COLORS = ['#FF9900', '#06B6D4', '#10B981', '#8B5CF6', '#EC4899', '#3B82F6'];
 
@@ -36,6 +37,8 @@ function formatSignedUsd(value) {
 function DailySpendTooltip({ active, payload, label, chartMode }) {
   if (!active || !payload?.length) return null;
   const row = payload[0]?.payload;
+  const entries = Object.entries(row?.services || {}).sort((a, b) => b[1] - a[1]);
+  const productEntries = PRODUCT_ORDER.filter((p) => row?.[p] !== undefined).map((p) => [p, Number(row[p] || 0)]);
 
   if (chartMode === 'forecast') {
     return (
@@ -74,7 +77,7 @@ function DailySpendTooltip({ active, payload, label, chartMode }) {
     );
   }
 
-  const entries = Object.entries(row?.services || {}).sort((a, b) => b[1] - a[1]);
+  const entriesAlt = Object.entries(row?.services || {}).sort((a, b) => b[1] - a[1]);
   return (
     <div className="rounded-xl border border-zinc-700/80 bg-[#09090B]/95 p-3 text-xs text-zinc-100 shadow-2xl">
       <div className="mb-2 flex items-center justify-between gap-4 border-b border-zinc-800 pb-1.5">
@@ -91,14 +94,31 @@ function DailySpendTooltip({ active, payload, label, chartMode }) {
           <span className="font-mono text-zinc-200">{formatSignedUsd(row?.total)}</span>
         </div>
       )}
-      <div className="space-y-1">
-        {entries.slice(0, 5).map(([svc, amt]) => (
-          <div key={svc} className="flex items-center justify-between gap-4 text-zinc-300">
-            <span className="truncate">{svc}</span>
-            <span className="font-mono tabular-nums text-zinc-100">{formatSignedUsd(amt)}</span>
-          </div>
-        ))}
-      </div>
+      {productEntries.length > 0 && row?._byProduct ? (
+        <div className="space-y-1">
+          {productEntries.map(([prodName, amt]) => (
+            <div key={prodName} className="flex items-center justify-between gap-4 text-zinc-300">
+              <span className="flex items-center gap-1.5">
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: PRODUCT_THEME[prodName]?.hex || '#FF9900' }}
+                />
+                <span>{prodName}</span>
+              </span>
+              <span className="font-mono tabular-nums text-zinc-100">{formatSignedUsd(amt)}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-1">
+          {entriesAlt.slice(0, 5).map(([svc, amt]) => (
+            <div key={svc} className="flex items-center justify-between gap-4 text-zinc-300">
+              <span className="truncate">{svc}</span>
+              <span className="font-mono tabular-nums text-zinc-100">{formatSignedUsd(amt)}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -107,16 +127,37 @@ export default function CostCharts({
   costs,
   insights,
   resources = [],
+  productSummary = null,
+  selectedProduct = 'all',
+  onSelectProduct,
   excludeCredits = true,
   onToggleExcludeCredits,
   activeServiceFilter,
   onSelectServiceFilter,
 }) {
   const [chartMode, setChartMode] = useState('daily'); // 'daily' | 'cumulative' | 'forecast'
+  const [stackDimension, setStackDimension] = useState('product'); // 'product' | 'service'
   const [rangeWindow, setRangeWindow] = useState('30d'); // '7d' | '14d' | '30d'
   const [showAllServices, setShowAllServices] = useState(false);
 
-  const serviceBreakdown = costs?.serviceBreakdown || [];
+  const selectedProdBucket = useMemo(() => {
+    if (selectedProduct === 'all') return null;
+    return (productSummary?.products || []).find((p) => p.id === selectedProduct) || null;
+  }, [productSummary, selectedProduct]);
+
+  const serviceBreakdown = useMemo(() => {
+    if (selectedProdBucket?.services?.length) {
+      return selectedProdBucket.services.map((s) => ({
+        service: s.service,
+        serviceId: s.serviceId,
+        instanceCount: s.instanceCount,
+        cost: Number(s.mtdCost || 0),
+        sharePercent: Number(s.sharePercent || 0),
+        estimatedMonthlyUsd: Number(s.estimatedMonthlyUsd || 0),
+      }));
+    }
+    return costs?.serviceBreakdown || [];
+  }, [selectedProdBucket, costs?.serviceBreakdown]);
   const positiveBreakdown = useMemo(
     () => serviceBreakdown.filter((item) => item.cost > 0),
     [serviceBreakdown]
@@ -126,12 +167,26 @@ export default function CostCharts({
     [positiveBreakdown]
   );
 
-  const dailySpendAll = costs?.dailySpend || [];
+  const dailySpendAll =
+    productSummary?.dailyProductSpend?.length > 0
+      ? productSummary.dailyProductSpend
+      : costs?.dailyProductSpend?.length > 0
+        ? costs.dailyProductSpend
+        : costs?.dailySpend || [];
+
   const dailySpend = useMemo(() => {
-    if (rangeWindow === '7d') return dailySpendAll.slice(-7);
-    if (rangeWindow === '14d') return dailySpendAll.slice(-14);
-    return dailySpendAll;
-  }, [dailySpendAll, rangeWindow]);
+    const sliced =
+      rangeWindow === '7d'
+        ? dailySpendAll.slice(-7)
+        : rangeWindow === '14d'
+          ? dailySpendAll.slice(-14)
+          : dailySpendAll;
+    if (selectedProduct === 'all') return sliced;
+    return sliced.map((d) => ({
+      ...d,
+      total: Number((d[selectedProduct] !== undefined ? d[selectedProduct] : d.total) || 0),
+    }));
+  }, [dailySpendAll, rangeWindow, selectedProduct]);
 
   const dailyAverage = useMemo(() => {
     if (dailySpend.length === 0) return costs?.dailyAverage || 0;
@@ -169,17 +224,44 @@ export default function CostCharts({
     return Object.values(map);
   }, [resources]);
 
-  const { barKeys, chartData } = useMemo(() => {
-    const topServices = serviceBreakdown.slice(0, 4).map((s) => s.service);
-    const hasOther = serviceBreakdown.length > 4;
+  const serviceDayLookup = useMemo(() => {
+    const m = new Map();
+    for (const d of costs?.dailySpend || []) {
+      m.set(d.date, d.services || {});
+    }
+    return m;
+  }, [costs?.dailySpend]);
+
+  const { barKeys, barColors, chartData } = useMemo(() => {
+    if (stackDimension === 'product') {
+      const keys = selectedProduct !== 'all' ? [selectedProduct] : PRODUCT_ORDER;
+      const colors = keys.map((k) => PRODUCT_THEME[k]?.hex || '#FF9900');
+      let runningCumulative = 0;
+      const rows = dailySpend.map((day) => {
+        runningCumulative = Number((runningCumulative + Number(day.total || 0)).toFixed(2));
+        return {
+          ...day,
+          _byProduct: true,
+          services: day.services || serviceDayLookup.get(day.date) || {},
+          cumulativeTotal: runningCumulative,
+        };
+      });
+      return { barKeys: keys, barColors: colors, chartData: rows };
+    }
+
+    const baseServices = costs?.serviceBreakdown || [];
+    const topServices = baseServices.slice(0, 4).map((s) => s.service);
+    const hasOther = baseServices.length > 4;
     const keys = hasOther ? [...topServices, 'Other'] : topServices;
+    const colors = keys.map((_, idx) => SERVICE_COLORS[idx % SERVICE_COLORS.length]);
 
     let runningCumulative = 0;
     const rows = dailySpend.map((day) => {
+      const svcMap = day.services || serviceDayLookup.get(day.date) || {};
       runningCumulative = Number((runningCumulative + Number(day.total || 0)).toFixed(2));
-      const flat = { ...day, cumulativeTotal: runningCumulative };
+      const flat = { ...day, _byProduct: false, services: svcMap, cumulativeTotal: runningCumulative };
       let otherSum = 0;
-      for (const [svc, amt] of Object.entries(day.services || {})) {
+      for (const [svc, amt] of Object.entries(svcMap)) {
         if (topServices.includes(svc)) {
           flat[svc] = amt;
         } else {
@@ -192,8 +274,8 @@ export default function CostCharts({
       return flat;
     });
 
-    return { barKeys: keys, chartData: rows };
-  }, [dailySpend, serviceBreakdown]);
+    return { barKeys: keys, barColors: colors, chartData: rows };
+  }, [dailySpend, stackDimension, selectedProduct, costs?.serviceBreakdown, serviceDayLookup]);
 
   const forecastSeries = insights?.forecastSeries || [];
   const anomalies = insights?.anomalies || [];
@@ -214,8 +296,10 @@ export default function CostCharts({
                 {chartMode === 'forecast'
                   ? 'Actual MTD vs. Future Predicted Trajectory'
                   : chartMode === 'cumulative'
-                    ? 'Cumulative Spend Trajectory (MTD)'
-                    : 'Daily Spend & Service Trend'}
+                    ? `Cumulative Spend Trajectory (${selectedProduct === 'all' ? 'All Products' : selectedProduct})`
+                    : stackDimension === 'product'
+                      ? `Daily Spend by Product (${selectedProduct === 'all' ? 'LeadX · Kollect · Voiz · Extras' : selectedProduct})`
+                      : 'Daily Spend & Service Trend'}
               </h2>
               <p className="text-xs text-zinc-400">
                 {chartMode === 'forecast' ? (
@@ -235,6 +319,34 @@ export default function CostCharts({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {chartMode === 'daily' && (
+                <div className="cp-subcard inline-flex items-center rounded-lg p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setStackDimension('product')}
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
+                      stackDimension === 'product'
+                        ? 'bg-[#252F3E] text-[#FF9900]'
+                        : 'text-zinc-400 hover:text-zinc-100'
+                    }`}
+                  >
+                    <Layers className="h-3 w-3" />
+                    <span>By Product</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStackDimension('service')}
+                    className={`rounded-md px-2 py-1 font-medium transition ${
+                      stackDimension === 'service'
+                        ? 'bg-[#252F3E] text-[#FF9900]'
+                        : 'text-zinc-400 hover:text-zinc-100'
+                    }`}
+                  >
+                    <span>By Service</span>
+                  </button>
+                </div>
+              )}
+
               {chartMode !== 'forecast' && (
                 <div className="cp-subcard inline-flex items-center rounded-lg p-0.5 text-[11px]">
                   {[
@@ -451,7 +563,7 @@ export default function CostCharts({
                         key={key}
                         dataKey={key}
                         stackId="spend"
-                        fill={SERVICE_COLORS[idx % SERVICE_COLORS.length]}
+                        fill={barColors[idx % barColors.length]}
                         radius={idx === barKeys.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]}
                       />
                     ))}
@@ -466,24 +578,39 @@ export default function CostCharts({
           </div>
         </div>
 
-        {/* Right (~33%): Active Services Cost Breakdown */}
+        {/* Right (~33%): Active Services Under Selected Product or Org */}
         <div className="cp-card rounded-2xl p-5 lg:col-span-4">
           <div className="mb-3 flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-semibold text-white">Active Services Breakdown</h2>
+              <h2 className="text-sm font-semibold text-white">
+                {selectedProduct !== 'all'
+                  ? `Services Under ${selectedProduct}`
+                  : 'Active Services Breakdown'}
+              </h2>
               <p className="text-xs text-zinc-400">
-                {serviceBreakdown.length} services · Click EC2/S3/RDS/λ to filter
+                {serviceBreakdown.length} services · Click to filter inventory
               </p>
             </div>
-            {activeServiceFilter !== 'all' && (
-              <button
-                type="button"
-                onClick={() => onSelectServiceFilter('all')}
-                className="text-xs font-medium text-[#FF9900] hover:underline"
-              >
-                Reset
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {selectedProduct !== 'all' && onSelectProduct && (
+                <button
+                  type="button"
+                  onClick={() => onSelectProduct('all')}
+                  className="text-xs font-medium text-cyan-400 hover:underline"
+                >
+                  All Products
+                </button>
+              )}
+              {activeServiceFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => onSelectServiceFilter('all')}
+                  className="text-xs font-medium text-[#FF9900] hover:underline"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="mb-3 flex items-center gap-3">
@@ -545,11 +672,11 @@ export default function CostCharts({
 
           <div className={`space-y-1.5 ${showAllServices ? 'max-h-[215px] overflow-y-auto pr-1' : ''}`}>
             {displayedServices.map((item, idx) => {
-              const pluginId = mapAwsServiceToPluginId(item.service);
+              const pluginId = item.serviceId || mapAwsServiceToPluginId(item.service);
               const isSelected = pluginId && activeServiceFilter === pluginId;
               const isCredit = item.cost < 0;
               const color = isCredit ? '#10B981' : SERVICE_COLORS[idx % SERVICE_COLORS.length];
-              const resCount = pluginId ? pluginCounts[pluginId] : null;
+              const resCount = item.instanceCount ?? (pluginId ? pluginCounts[pluginId] : null);
               const runRate = ((item.cost / daysElapsed) * daysInMonth).toFixed(0);
 
               return (

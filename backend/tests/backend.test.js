@@ -15,6 +15,7 @@ import {
   createLearningService,
   detectLearningLlmConfig,
 } from '../core/learningCenter.js';
+import { ProductClassifier } from '../core/productClassifier.js';
 
 function startTestServer(app) {
   return new Promise((resolve) => {
@@ -353,5 +354,102 @@ test('AWS Learning Center searches offline, gates chatbot without .env key, and 
   } finally {
     liveSse.stopHeartbeat();
     liveSrv.server.close();
+  }
+});
+
+test('ProductClassifier maps LeadX/Kollect/Voiz/Extras and supports Reassign Product API + SSE', async () => {
+  const tmpOverrides = path.join(os.tmpdir(), `prod-overrides-${Date.now()}.json`);
+  const tmpCostFile = path.join(os.tmpdir(), `prod-cost-${Date.now()}.json`);
+  const classifier = new ProductClassifier({ overridesPath: tmpOverrides });
+
+  // 1. Tag priority -> Name prefix priority -> Extras fallback
+  const byTag = classifier.classifyResource({
+    id: 'i-1',
+    name: 'unrecognized-box',
+    service: 'ec2',
+    region: 'ap-south-1',
+    tags: { Product: 'kollect' },
+  });
+  assert.equal(byTag.product, 'Kollect');
+  assert.equal(byTag.classificationSource, 'tag:Product');
+
+  const byPrefix = classifier.classifyResource({
+    id: 'voiz-worker-99',
+    name: 'voiz-worker-99',
+    service: 'lambda',
+    region: 'ap-south-1',
+    tags: {},
+  });
+  assert.equal(byPrefix.product, 'Voiz');
+  assert.match(byPrefix.classificationSource, /^name-prefix:/);
+
+  const fallback = classifier.classifyResource({
+    id: 'nat-99',
+    name: 'shared-nat',
+    service: 'nat',
+    region: 'ap-south-1',
+    tags: {},
+  });
+  assert.equal(fallback.product, 'Extras');
+
+  // 2. Full /api/products + /api/resources/:service/:id/product reassignment
+  const sse = new SseEmitter({ heartbeatMs: 60_000 });
+  const mockStore = new DemoMockStore();
+  const app = await createApp({
+    initialDemoMode: true,
+    pluginRegistry: new PluginRegistry({ productClassifier: classifier }),
+    costService: new CostService({ ttlSeconds: 3600, cacheFilePath: tmpCostFile }),
+    sseEmitter: sse,
+    mockStore,
+    productClassifier: classifier,
+    learningService: createLearningService({ env: {} }),
+    credentialDetector: async () => ({ detected: false, accountId: null, source: 'test' }),
+  });
+  const srv = await startTestServer(app);
+  try {
+    const prodRes = await fetch(`${srv.baseUrl}/api/products`);
+    assert.equal(prodRes.status, 200);
+    const prodData = await prodRes.json();
+    assert.deepEqual(
+      prodData.products.map((p) => p.id),
+      ['LeadX', 'Kollect', 'Voiz', 'Extras']
+    );
+    assert.ok(prodData.dailyProductSpend.length >= 1);
+    assert.ok(prodData.products.every((p) => p.totalResources >= 1));
+
+    // Reassign an Extras EC2 instance (i-0d5102f94c8a17e6b) to LeadX
+    const reassignRes = await fetch(
+      `${srv.baseUrl}/api/resources/ec2/i-0d5102f94c8a17e6b/product`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ product: 'LeadX', region: 'ap-south-1' }),
+      }
+    );
+    assert.equal(reassignRes.status, 200);
+    const reassignBody = await reassignRes.json();
+    assert.equal(reassignBody.updated, true);
+    assert.equal(reassignBody.product, 'LeadX');
+    assert.equal(reassignBody.resource.product, 'LeadX');
+
+    // Verify /api/resources?product=LeadX includes the newly reassigned instance
+    const leadxList = await fetch(`${srv.baseUrl}/api/resources?product=LeadX`);
+    assert.equal(leadxList.status, 200);
+    const leadxData = await leadxList.json();
+    assert.ok(leadxData.resources.some((r) => r.id === 'i-0d5102f94c8a17e6b'));
+
+    // Verify SSE ring buffer captured reassign-product event
+    const recentRes = await fetch(`${srv.baseUrl}/api/events/recent`);
+    const recentJson = await recentRes.json();
+    assert.ok(
+      recentJson.events.some(
+        (e) => e.resourceId === 'i-0d5102f94c8a17e6b' && e.action === 'reassign-product'
+      )
+    );
+  } finally {
+    sse.stopHeartbeat();
+    srv.server.close();
+    await fs.unlink(tmpOverrides).catch(() => {});
+    await fs.unlink(tmpCostFile).catch(() => {});
   }
 });

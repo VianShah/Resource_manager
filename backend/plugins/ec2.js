@@ -7,6 +7,7 @@ import {
 } from '@aws-sdk/client-ec2';
 import { normalizeTags } from '../core/pluginRegistry.js';
 import { enrichResourceWithCost } from '../core/pricingEstimator.js';
+import { defaultProductClassifier } from '../core/productClassifier.js';
 
 const ACTION_TRANSITIONS = {
   start: { transitional: 'pending', target: 'running', blockedWhen: ['running', 'pending', 'stopping', 'rebooting', 'terminated'] },
@@ -171,8 +172,10 @@ export default {
       }
 
       const previousStatus = existing.status;
-      const updated = enrichResourceWithCost(
-        mockStore.updateResourceStatus('ec2', resourceId, transition.transitional)
+      const updated = defaultProductClassifier.classifyResource(
+        enrichResourceWithCost(
+          mockStore.updateResourceStatus('ec2', resourceId, transition.transitional)
+        )
       );
 
       sseEmitter?.emit('resource:updated', {
@@ -191,7 +194,9 @@ export default {
       const timer = setTimeout(() => {
         activeTimers.delete(resourceId);
         const rawFinal = mockStore.updateResourceStatus('ec2', resourceId, transition.target);
-        const finalResource = rawFinal ? enrichResourceWithCost(rawFinal) : null;
+        const finalResource = rawFinal
+          ? defaultProductClassifier.classifyResource(enrichResourceWithCost(rawFinal))
+          : null;
         if (finalResource) {
           sseEmitter?.emit('resource:updated', {
             service: 'ec2',

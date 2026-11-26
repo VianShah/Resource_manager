@@ -6,9 +6,11 @@ import {
   fetchResources,
   fetchCosts,
   fetchInsights,
+  fetchProducts,
   fetchRecentEvents,
   fetchLearningStatus,
   triggerResourceAction,
+  reassignResourceProduct,
   setAppMode,
 } from './api/client.js';
 import { downloadExport } from './utils/exportUtils.js';
@@ -24,10 +26,13 @@ import ActionModal from './components/ActionModal.jsx';
 import EventStream from './components/EventStream.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
 import AwsLearningCenter from './components/AwsLearningCenter.jsx';
+import ProductPortfolioCards from './components/ProductPortfolioCards.jsx';
 
 export default function App() {
   const [activeView, setActiveView] = useState('command-center');
   const [learningStatus, setLearningStatus] = useState(null);
+  const [productSummary, setProductSummary] = useState(null);
+  const [productFilter, setProductFilter] = useState('all');
   const [demoMode, setDemoMode] = useState(true);
   const [credentials, setCredentials] = useState(null);
   const [availableRegions, setAvailableRegions] = useState([
@@ -101,12 +106,27 @@ export default function App() {
     [selectedRegions, excludeCredits]
   );
 
+  const loadProducts = useCallback(
+    async ({ regions = selectedRegions, nextExcludeCredits = excludeCredits } = {}) => {
+      try {
+        const data = await fetchProducts({ regions, excludeCredits: nextExcludeCredits });
+        setProductSummary(data);
+      } catch {
+        // Non-fatal if product summary is initializing
+      }
+    },
+    [selectedRegions, excludeCredits]
+  );
+
   const loadResources = useCallback(
     async ({ regions = selectedRegions, notify = false } = {}) => {
       setLoadingResources(true);
       try {
         const data = await fetchResources({ regions, notify });
         setResources(data.resources || []);
+        if (data.productSummary) {
+          setProductSummary((prev) => prev || data.productSummary);
+        }
         if (data.meta?.errors?.length > 0) {
           setBanner({
             type: 'warning',
@@ -168,6 +188,7 @@ export default function App() {
           loadResources({ regions: initialRegions }),
           loadCosts({ forceRefresh: false }),
           loadInsights({ regions: initialRegions }),
+          loadProducts({ regions: initialRegions }),
         ]);
         if (active && recentResp?.events) {
           setEvents(recentResp.events);
@@ -207,7 +228,12 @@ export default function App() {
         }
         return curr;
       });
-      if (['running', 'stopped'].includes(String(payload.status || '').toLowerCase())) {
+      if (payload.action === 'reassign-product' && payload.product) {
+        pushToast({
+          title: `${payload.resourceId} assigned to ${payload.product}`,
+          detail: `${payload.region || ''} · Live SSE update`,
+        });
+      } else if (['running', 'stopped'].includes(String(payload.status || '').toLowerCase())) {
         pushToast({
           title: `${payload.resourceId} is now ${payload.status}`,
           detail: `${payload.region || ''} · Live SSE update`,
@@ -257,6 +283,7 @@ export default function App() {
       setDemoMode(Boolean(result.demoMode));
       setCredentials(result.credentials);
       setAccountFilter('all');
+      setProductFilter('all');
       setBanner({
         type: 'success',
         message: result.demoMode
@@ -267,6 +294,7 @@ export default function App() {
         loadResources({ regions: selectedRegions, notify: true }),
         loadCosts({ forceRefresh: false }),
         loadInsights({ regions: selectedRegions }),
+        loadProducts({ regions: selectedRegions }),
       ]);
     } catch (err) {
       setBanner({ type: 'error', message: err.message });
@@ -281,6 +309,7 @@ export default function App() {
     await Promise.all([
       loadResources({ regions: nextRegions, notify: true }),
       loadInsights({ regions: nextRegions }),
+      loadProducts({ regions: nextRegions }),
     ]);
   }
 
@@ -288,6 +317,34 @@ export default function App() {
     setExcludeCredits(nextValue);
     loadCosts({ forceRefresh: false, nextExcludeCredits: nextValue });
     loadInsights({ regions: selectedRegions, nextExcludeCredits: nextValue });
+    loadProducts({ regions: selectedRegions, nextExcludeCredits: nextValue });
+  }
+
+  async function handleReassignProduct(resource, nextProduct) {
+    try {
+      const resp = await reassignResourceProduct({
+        service: resource.service,
+        id: resource.id,
+        product: nextProduct,
+        region: resource.region,
+      });
+      if (resp?.resource) {
+        setResources((prev) =>
+          prev.map((item) =>
+            item.service === resource.service && item.id === resource.id ? resp.resource : item
+          )
+        );
+        setInspectedResource((curr) =>
+          curr && curr.service === resource.service && curr.id === resource.id ? resp.resource : curr
+        );
+      }
+      await loadProducts({ regions: selectedRegions });
+      if (resp?.awsTagWarning) {
+        setBanner({ type: 'info', message: resp.awsTagWarning });
+      }
+    } catch (err) {
+      setBanner({ type: 'error', message: err.message });
+    }
   }
 
   async function handleConfirmAction(resource, action) {
@@ -318,6 +375,7 @@ export default function App() {
         format,
         regions: regionFilter !== 'all' ? [regionFilter] : selectedRegions,
         services: serviceFilter !== 'all' ? [serviceFilter] : [],
+        product: productFilter,
         search: searchQuery,
         status: statusFilter,
       });
@@ -348,6 +406,7 @@ export default function App() {
           Promise.all([
             loadResources({ regions: selectedRegions, notify: true }),
             loadInsights({ regions: selectedRegions }),
+            loadProducts({ regions: selectedRegions }),
           ])
         }
         exporting={exporting}
@@ -429,14 +488,25 @@ export default function App() {
           />
         ) : (
           <>
+            <ProductPortfolioCards
+              productSummary={productSummary}
+              selectedProduct={productFilter}
+              onSelectProduct={setProductFilter}
+            />
+
             <KpiCards
               costs={costs}
-              resources={scopedResources}
+              resources={
+                productFilter === 'all'
+                  ? scopedResources
+                  : scopedResources.filter((r) => (r.product || 'Extras') === productFilter)
+              }
               selectedRegions={selectedRegions}
               refreshingCosts={refreshingCosts}
               onForceRefreshCosts={() => {
                 loadCosts({ forceRefresh: true });
                 loadInsights({ regions: selectedRegions });
+                loadProducts({ regions: selectedRegions });
               }}
             />
 
@@ -444,6 +514,9 @@ export default function App() {
               costs={costs}
               insights={insights}
               resources={scopedResources}
+              productSummary={productSummary}
+              selectedProduct={productFilter}
+              onSelectProduct={setProductFilter}
               excludeCredits={excludeCredits}
               onToggleExcludeCredits={handleToggleExcludeCredits}
               activeServiceFilter={serviceFilter}
@@ -463,6 +536,8 @@ export default function App() {
               loading={loadingResources}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
+              productFilter={productFilter}
+              onProductFilterChange={setProductFilter}
               serviceFilter={serviceFilter}
               onServiceFilterChange={setServiceFilter}
               statusFilter={statusFilter}
@@ -473,6 +548,7 @@ export default function App() {
               onQuickFilterChange={setQuickFilter}
               onOpenActionModal={(resource, action) => setModalState({ resource, action })}
               onInspectResource={(resource) => setInspectedResource(resource)}
+              onReassignProduct={handleReassignProduct}
             />
 
             <EventStream events={events} onClear={() => setEvents([])} />
@@ -493,11 +569,16 @@ export default function App() {
           setActiveView('command-center');
           setServiceFilter(svc);
         }}
+        onSelectProduct={(prod) => {
+          setActiveView('command-center');
+          setProductFilter(prod);
+        }}
         onToggleMode={handleToggleMode}
         onRefresh={() =>
           Promise.all([
             loadResources({ regions: selectedRegions, notify: true }),
             loadInsights({ regions: selectedRegions }),
+            loadProducts({ regions: selectedRegions }),
           ])
         }
         onExport={handleExport}
@@ -514,6 +595,7 @@ export default function App() {
         events={events}
         onClose={() => setInspectedResource(null)}
         onOpenActionModal={(resource, action) => setModalState({ resource, action })}
+        onReassignProduct={handleReassignProduct}
       />
 
       <ActionModal

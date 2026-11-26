@@ -157,9 +157,12 @@ export default function HeaderBar({
                 <span className="inline-flex items-center gap-1 rounded border border-[#FF9900]/45 bg-[#252F3E] px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-[#FF9900]">
                   AWS
                 </span>
+                <span className="hidden rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-300 sm:inline-block">
+                  Predixion AI
+                </span>
               </div>
               <p className="text-[11px] text-zinc-400">
-                AWS Resource, FinOps &amp; Learning Command Center
+                cloudpulse-org · Product-Centric AWS Resource &amp; FinOps Center
               </p>
             </div>
           </button>

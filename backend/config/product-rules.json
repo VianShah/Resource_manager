@@ -1,0 +1,56 @@
+{
+  "version": "1.0.0",
+  "organization": "Predixion AI",
+  "defaultProduct": "Extras",
+  "tagKeysPriority": [
+    "Product",
+    "Project",
+    "App",
+    "Application",
+    "CostCenter",
+    "Service",
+    "Workload"
+  ],
+  "products": [
+    {
+      "id": "LeadX",
+      "name": "LeadX",
+      "subtitle": "Automated calling & lead ingestion platform",
+      "color": "indigo",
+      "accentHex": "#6366F1",
+      "tagValues": ["leadx", "lead-x", "lead_x", "cc-leadx", "cc-101"],
+      "namePrefixes": ["leadx-", "leadx_", "lx-"],
+      "keywords": ["leadx", "lead-ingest", "dialer", "outbound-campaign"]
+    },
+    {
+      "id": "Kollect",
+      "name": "Kollect",
+      "subtitle": "Collections & recovery product suite",
+      "color": "cyan",
+      "accentHex": "#06B6D4",
+      "tagValues": ["kollect", "collect", "recovery", "cc-kollect", "cc-202"],
+      "namePrefixes": ["kollect-", "kollect_", "kl-"],
+      "keywords": ["kollect", "collection", "recovery-engine", "repayment"]
+    },
+    {
+      "id": "Voiz",
+      "name": "Voiz",
+      "subtitle": "Conversational & voice AI infrastructure",
+      "color": "violet",
+      "accentHex": "#8B5CF6",
+      "tagValues": ["voiz", "voice-ai", "voiceai", "cc-voiz", "cc-303"],
+      "namePrefixes": ["voiz-", "voiz_", "vz-"],
+      "keywords": ["voiz", "voice-worker", "asr-", "tts-", "sip-trunk", "realtime-audio"]
+    },
+    {
+      "id": "Extras",
+      "name": "Extras",
+      "subtitle": "Shared infra, networking, staging/dev & untagged resources",
+      "color": "amber",
+      "accentHex": "#FF9900",
+      "tagValues": ["extras", "shared", "infra", "platform", "sandbox"],
+      "namePrefixes": ["shared-", "infra-", "vpc-", "nat-", "staging-", "dev-", "qa-"],
+      "keywords": ["shared", "bastion", "cloudtrail", "nat-gateway"]
+    }
+  ]
+}

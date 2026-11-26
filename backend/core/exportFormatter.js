@@ -7,10 +7,23 @@ function escapeCsvCell(value) {
 }
 
 /**
- * Formats filtered AWS resources and optional cost summary as RFC 4180 CSV.
+ * Formats filtered AWS resources and optional product/cost summary as RFC 4180 CSV.
  */
-export function formatResourcesCsv(resources = [], costData = null) {
-  const headers = ['Service', 'Name', 'ResourceId', 'Type', 'Region', 'Status', 'LaunchTime', 'Tags'];
+export function formatResourcesCsv(resources = [], costData = null, productSummary = null) {
+  const headers = [
+    'Service',
+    'Name',
+    'ResourceId',
+    'Type',
+    'Region',
+    'Status',
+    'LaunchTime',
+    'Tags',
+    'Product',
+    'ClassificationSource',
+    'EstHourlyUSD',
+    'EstMonthlyUSD',
+  ];
   const rows = [headers.join(',')];
 
   for (const res of resources) {
@@ -27,10 +40,26 @@ export function formatResourcesCsv(resources = [], costData = null) {
         res.status,
         res.launchTime || '',
         tagString,
+        res.product || 'Extras',
+        res.classificationSource || 'fallback',
+        res.estimatedHourlyUsd ?? 0,
+        res.estimatedMonthlyUsd ?? 0,
       ]
         .map(escapeCsvCell)
         .join(',')
     );
+  }
+
+  if (productSummary?.products?.length) {
+    rows.push('');
+    rows.push('ProductPortfolio,Resources,RunningCount,MtdSpendUSD,ProjectedMonthlyUSD,SharePercent');
+    for (const p of productSummary.products) {
+      rows.push(
+        [p.name, p.totalResources, p.runningCount, p.mtdSpend, p.projectedMonthlyUsd, `${p.sharePercent}%`]
+          .map(escapeCsvCell)
+          .join(',')
+      );
+    }
   }
 
   if (costData) {

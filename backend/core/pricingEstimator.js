@@ -70,10 +70,25 @@ export function enrichResourceWithCost(resource) {
       monthlyUsd = storageMonthly;
     }
   } else if (resource.service === 's3') {
-    monthlyUsd = 1.85;
+    monthlyUsd = Number(resource.metadata?.estimatedStorageMonthlyUsd || 1.85);
     hourlyUsd = monthlyUsd / HOURS_PER_MONTH;
   } else if (resource.service === 'lambda') {
-    monthlyUsd = isRunning ? 1.25 : 0;
+    monthlyUsd = isRunning ? Number(resource.metadata?.estimatedMonthlyUsd || 1.25) : 0;
+    hourlyUsd = monthlyUsd / HOURS_PER_MONTH;
+  } else if (resource.service === 'nat') {
+    // NAT Gateway base: $0.045/hr (~$32.85/mo) + estimated data processing
+    hourlyUsd = isRunning ? Number(resource.metadata?.hourlyRateUsd || 0.058) : 0;
+    monthlyUsd = hourlyUsd * HOURS_PER_MONTH;
+  } else if (resource.service === 'elb') {
+    // Application/Network Load Balancer base ~$0.0225/hr + LCU usage
+    hourlyUsd = isRunning ? Number(resource.metadata?.hourlyRateUsd || 0.032) : 0;
+    monthlyUsd = hourlyUsd * HOURS_PER_MONTH;
+  } else if (resource.service === 'ecs') {
+    // ECS Fargate task estimate based on vCPU & Memory or hourly override
+    hourlyUsd = isRunning ? Number(resource.metadata?.hourlyRateUsd || 0.095) : 0;
+    monthlyUsd = hourlyUsd * HOURS_PER_MONTH;
+  } else if (resource.service === 'ebs') {
+    monthlyUsd = Number(resource.metadata?.sizeGb || 50) * 0.08;
     hourlyUsd = monthlyUsd / HOURS_PER_MONTH;
   }
 
