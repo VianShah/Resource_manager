@@ -3,6 +3,7 @@ import { AlertCircle, ChevronDown, ChevronUp, CircleDashed, RefreshCw } from 'lu
 
 import { fetchCosts, fetchVendors } from '../api/client.js';
 import { timeAgo, istStamp } from '../utils/timeAgo.js';
+import { awsDailyView, dailyHeadlineLabel, dayLabel } from '../utils/awsDaily.js';
 
 // Card order. Row 1: voice + telephony + AWS. Row 2: the rest of the stack. Row 3: anything with no API yet.
 const ROWS = [
@@ -88,6 +89,24 @@ function VendorCard({ vendor }) {
         </div>
       </div>
 
+      {vendor.toggle && (
+        <div role="group" aria-label={`${vendor.name} period`} className="flex w-fit gap-0.5 rounded-lg border border-zinc-800 bg-[#09090B] p-0.5" data-testid={`toggle-${vendor.id}`}>
+          {vendor.toggle.options.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              aria-pressed={vendor.toggle.value === o.id}
+              onClick={() => vendor.toggle.onChange(o.id)}
+              className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                vendor.toggle.value === o.id ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div>
         <div className="flex items-baseline gap-2">
           <span className="text-2xl font-bold tracking-tight text-zinc-50">{inr(vendor.spendInr)}</span>
@@ -98,7 +117,7 @@ function VendorCard({ vendor }) {
           )}
         </div>
         <div className="text-[11px] text-zinc-400">
-          {vendor.spendInr == null ? 'No spend figure yet this month' : 'this month, excluding GST unless stated'}
+          {vendor.spendInr == null ? 'No spend figure yet this month' : vendor.spendLabel || 'this month, excluding GST unless stated'}
         </div>
       </div>
 
@@ -180,6 +199,7 @@ export default function VendorsPanel({ costs, demoMode, awsError = null }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [awsView, setAwsView] = useState('day'); // AWS card: 'day' (default) or 'mtd' (only when asked)
 
   const load = useCallback(async (forceRefresh = false) => {
     setLoading(true);
@@ -222,15 +242,28 @@ export default function VendorsPanel({ costs, demoMode, awsError = null }) {
       return awsError ? { ...base, status: 'error', error: awsError } : { ...base, status: 'not_configured', setup: 'Waiting for AWS cost data.' };
     }
     const forecast = Number(costs.forecastedTotal);
+    const daily = awsDailyView(costs, usdInr);
+    const showDaily = awsView === 'day' && daily !== null; // daily is the default; month to date only when asked
+    const usd = (n) => `$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+    const monthRows = [
+      { label: 'Month to date (USD)', value: usd(costs.mtdTotal), unit: '' },
+      { label: 'After credits', value: awsNetInr === null ? '—' : inr(awsNetInr), unit: '' },
+      { label: 'Forecast month-end', value: Number.isFinite(forecast) ? inr(Math.round(forecast * usdInr)) : '—', unit: '' },
+      { label: 'Daily average (USD)', value: costs.dailyAverage !== undefined ? `$${Number(costs.dailyAverage).toFixed(2)}` : '—', unit: '' },
+    ];
+    const dayRows = daily && [
+      { label: 'Today so far', value: daily.today.posted ? inr(daily.today.inr) : 'not posted yet', unit: '' },
+      { label: daily.yesterday ? `Yesterday (${dayLabel(daily.yesterday.date)})` : 'Yesterday', value: daily.yesterday ? inr(daily.yesterday.inr) : '—', unit: '' },
+      { label: `Average per day (last ${daily.avg7?.days ?? 0})`, value: daily.avg7 ? inr(daily.avg7.inr) : '—', unit: '' },
+      { label: 'Latest day (USD)', value: usd(daily.headline.usd), unit: '' },
+    ];
     return {
       id: 'aws', name: 'AWS', category: 'Cloud infrastructure', mode: 'api', status: 'ok',
-      spendInr: awsInr, spendBasis: 'billed',
-      usage: [
-        { label: 'Month to date (USD)', value: `$${Number(costs.mtdTotal).toLocaleString('en-US', { maximumFractionDigits: 2 })}`, unit: '' },
-        { label: 'After credits', value: awsNetInr === null ? '—' : inr(awsNetInr), unit: '' },
-        { label: 'Forecast month-end', value: Number.isFinite(forecast) ? inr(Math.round(forecast * usdInr)) : '—', unit: '' },
-        { label: 'Daily average (USD)', value: costs.dailyAverage !== undefined ? `$${Number(costs.dailyAverage).toFixed(2)}` : '—', unit: '' },
-      ],
+      spendInr: showDaily ? daily.headline.inr : awsInr,
+      spendLabel: showDaily ? dailyHeadlineLabel(daily) : undefined,
+      spendBasis: 'billed',
+      toggle: daily ? { value: showDaily ? 'day' : 'mtd', options: [{ id: 'day', label: 'Daily' }, { id: 'mtd', label: 'Month to date' }], onChange: setAwsView } : undefined,
+      usage: showDaily ? dayRows : monthRows,
       snapshotAt: demoMode && costs.fromSnapshot ? costs.snapshotAt : null,
       warnings: demoMode && !costs.fromSnapshot ? ['No live AWS costs have been captured yet, so this is the built-in simulation. Switch to Live AWS once to capture real numbers.'] : [],
       notes: awsNetInr === 0 ? ['AWS credits currently cover all of this month’s usage, so the cash cost is ₹0.'] : [],
@@ -241,17 +274,16 @@ export default function VendorsPanel({ costs, demoMode, awsError = null }) {
       ],
       freshness: 'AWS Cost Explorer, cached up to 1 hour',
     };
-  }, [costs, awsInr, awsNetInr, usdInr, demoMode, awsError]);
+  }, [costs, awsInr, awsNetInr, usdInr, demoMode, awsError, awsView]);
 
   const vendorById = useMemo(() => Object.fromEntries((data?.vendors || []).map((v) => [v.id, v])), [data]);
   const shownVendors = useMemo(() => [...Object.values(vendorById).filter((v) => !HIDDEN.has(v.id)), awsCard], [vendorById, awsCard]);
-  const total = shownVendors.reduce((s, v) => s + (v.spendInr || 0), 0);
+  // The all-services total is always for the MONTH, so AWS counts as month to date here even while its card shows the daily figure.
+  const monthParts = shownVendors.map((v) => (v.id === 'aws' ? { name: 'AWS', inr: awsInr } : { name: v.name, inr: v.spendInr }));
+  const total = monthParts.reduce((s, p) => s + (p.inr || 0), 0);
   const cashTotal = awsNetInr === null ? null : total - (awsInr || 0) + awsNetInr;
-  const reporting = shownVendors.filter((v) => v.spendInr !== null && v.spendInr !== undefined).length;
-  const breakdown = shownVendors
-    .filter((v) => v.spendInr)
-    .map((v) => `${v.id === 'aws' ? 'AWS' : v.name} ${inr(v.spendInr)}`)
-    .join(' + ');
+  const reporting = monthParts.filter((p) => p.inr !== null && p.inr !== undefined).length;
+  const breakdown = monthParts.filter((p) => p.inr).map((p) => `${p.name} ${inr(p.inr)}`).join(' + ');
 
   return (
     <section className="space-y-4" aria-labelledby="vendors-heading">
