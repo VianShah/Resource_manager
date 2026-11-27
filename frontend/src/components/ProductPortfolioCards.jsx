@@ -1,5 +1,28 @@
-import React from 'react';
-import { PhoneCall, Landmark, Mic, Layers, CheckCircle2, RotateCcw } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  PhoneCall,
+  Landmark,
+  Mic,
+  Layers,
+  X,
+  Play,
+  Square,
+  RotateCw,
+  PanelRightOpen,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
+import {
+  ResponsiveContainer,
+  ComposedChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ReferenceLine,
+} from 'recharts';
+import { aggregateWeeklyTimeline, formatShortDateLabel } from '../utils/chartUtils.js';
 
 export const PRODUCT_ORDER = ['LeadX', 'Voiz', 'Kollect', 'Extras'];
 
@@ -9,58 +32,40 @@ export const PRODUCT_THEME = {
     label: 'LEADX',
     subtitle: 'Automated calling & lead ingestion',
     icon: PhoneCall,
-    hex: '#6366F1',
-    pill: 'border-indigo-500/40 bg-indigo-500/15 text-indigo-300',
-    ring: 'border-indigo-500/70 bg-indigo-500/[0.08] shadow-[0_0_24px_rgba(99,102,241,0.16)]',
-    bar: 'bg-indigo-500',
-    iconBox: 'border-indigo-500/35 bg-indigo-500/15 text-indigo-300',
+    hex: '#FF9900',
   },
   Voiz: {
     id: 'Voiz',
     label: 'VOIZ',
     subtitle: 'Conversational & voice AI infra',
     icon: Mic,
-    hex: '#8B5CF6',
-    pill: 'border-violet-500/40 bg-violet-500/15 text-violet-300',
-    ring: 'border-violet-500/70 bg-violet-500/[0.08] shadow-[0_0_24px_rgba(139,92,246,0.16)]',
-    bar: 'bg-violet-500',
-    iconBox: 'border-violet-500/35 bg-violet-500/15 text-violet-300',
+    hex: '#E4E4E7',
   },
   Kollect: {
     id: 'Kollect',
     label: 'KOLLECT',
     subtitle: 'Collections & recovery suite',
     icon: Landmark,
-    hex: '#06B6D4',
-    pill: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300',
-    ring: 'border-cyan-500/70 bg-cyan-500/[0.08] shadow-[0_0_24px_rgba(6,182,212,0.16)]',
-    bar: 'bg-cyan-500',
-    iconBox: 'border-cyan-500/35 bg-cyan-500/15 text-cyan-300',
+    hex: '#38BDF8',
   },
   Extras: {
     id: 'Extras',
     label: 'EXTRAS',
     subtitle: 'Shared infra, staging & untagged',
     icon: Layers,
-    hex: '#FF9900',
-    pill: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
-    ring: 'border-[#FF9900]/80 bg-[#FF9900]/[0.08] shadow-[0_0_24px_rgba(255,153,0,0.16)]',
-    bar: 'bg-[#FF9900]',
-    iconBox: 'border-[#FF9900]/35 bg-[#FF9900]/15 text-[#FF9900]',
+    hex: '#A1A1AA',
   },
 };
 
 export function ProductBadge({ product = 'Extras', size = 'sm' }) {
   const theme = PRODUCT_THEME[product] || PRODUCT_THEME.Extras;
-  const Icon = theme.icon;
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-md border font-mono font-semibold ${theme.pill} ${
-        size === 'xs' ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]'
+      className={`inline-flex items-center rounded border border-zinc-700 bg-zinc-900 font-mono font-medium text-zinc-200 ${
+        size === 'xs' ? 'px-1.5 py-0.5 text-[11px]' : 'px-2 py-0.5 text-xs'
       }`}
     >
-      <Icon className="h-3 w-3 shrink-0" />
-      <span>{theme.label || theme.id}</span>
+      {theme.label || theme.id}
     </span>
   );
 }
@@ -72,13 +77,52 @@ function formatUsd(val) {
   })}`;
 }
 
+function ProductTimelineTooltip({ active, payload }) {
+  if (!active || !payload?.length) return null;
+  const row = payload[0]?.payload;
+  const actualVal = row?.actualDaily ?? row?.actual;
+  const forecastVal = row?.forecastDaily ?? row?.forecast;
+  return (
+    <div className="rounded-lg border border-zinc-700 bg-[#09090B] px-3 py-2 text-xs text-zinc-100 shadow-xl">
+      <div className="font-mono font-medium text-zinc-300">
+        {row?.isWeekly ? `Week of ${row?.label}` : row?.date}
+      </div>
+      {actualVal !== null && actualVal !== undefined && (
+        <div className="mt-1 flex items-center justify-between gap-4">
+          <span className="text-zinc-400">
+            {row?.isWeekly ? `Actual (${row.actualDays}d):` : 'Actual:'}
+          </span>
+          <span className="font-mono font-semibold text-zinc-100 tabular-nums">
+            {formatUsd(actualVal)}
+          </span>
+        </div>
+      )}
+      {forecastVal !== null && forecastVal !== undefined && (
+        <div className="mt-0.5 flex items-center justify-between gap-4">
+          <span className="text-zinc-400">{row?.isWeekly ? 'Weekly Forecast:' : 'Forecast:'}</span>
+          <span className="font-mono font-semibold text-[#FF9900] tabular-nums">
+            {formatUsd(forecastVal)}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ProductPortfolioCards({
   productSummary,
+  costs = null,
+  resources = [],
   selectedProduct = 'all',
   onSelectProduct,
+  onInspectResource,
+  onOpenActionModal,
+  onReassignProduct,
 }) {
+  const [historyWindow, setHistoryWindow] = useState('90d'); // '30d' | '90d'
+  const [showAllResources, setShowAllResources] = useState(false);
+
   const products = productSummary?.products || [];
-  if (products.length === 0) return null;
 
   const productMap = new Map(products.map((p) => [p.id, p]));
   const orderedProducts = PRODUCT_ORDER.map((id) => productMap.get(id)).filter(Boolean);
@@ -86,15 +130,88 @@ export default function ProductPortfolioCards({
     if (!PRODUCT_ORDER.includes(p.id)) orderedProducts.push(p);
   }
 
+  const activeProduct = useMemo(() => {
+    if (selectedProduct === 'all') return null;
+    return orderedProducts.find((p) => p.id === selectedProduct) || null;
+  }, [orderedProducts, selectedProduct]);
+
+  const activeProductResources = useMemo(() => {
+    if (!activeProduct) return [];
+    return resources
+      .filter((r) => (r.product || 'Extras') === activeProduct.id)
+      .sort((a, b) => Number(b.estimatedMonthlyUsd || 0) - Number(a.estimatedMonthlyUsd || 0));
+  }, [resources, activeProduct]);
+
+  const productTimelineData = useMemo(() => {
+    if (!activeProduct) return { rows: [], todayLabel: null };
+    const hist =
+      productSummary?.historicalDailyProductSpend?.length > 0
+        ? productSummary.historicalDailyProductSpend
+        : productSummary?.dailyProductSpend || [];
+    if (hist.length === 0) return { rows: [], todayLabel: null };
+
+    const sliced = historyWindow === '30d' ? hist.slice(-30) : hist;
+    const dailyRows = sliced.map((d, idx) => {
+      const val = Number(d[activeProduct.id] || 0);
+      const isLast = idx === sliced.length - 1;
+      return {
+        date: d.date,
+        label: formatShortDateLabel(d.date),
+        actualDaily: val,
+        forecastDaily: isLast ? val : null,
+        isFuture: false,
+        isToday: isLast,
+      };
+    });
+
+    const recent = sliced.slice(-14);
+    const avgDaily =
+      recent.reduce((sum, d) => sum + Number(d[activeProduct.id] || 0), 0) / Math.max(1, recent.length);
+    const targetDaily =
+      costs?.daysInMonth > 0 && activeProduct.projectedMonthlyUsd > 0
+        ? activeProduct.projectedMonthlyUsd / costs.daysInMonth
+        : avgDaily;
+    const rate = avgDaily > 0 ? (avgDaily + targetDaily) / 2 : targetDaily;
+
+    const lastDateStr = sliced[sliced.length - 1]?.date || new Date().toISOString().slice(0, 10);
+    const anchorMs = new Date(`${lastDateStr}T00:00:00Z`).getTime();
+
+    for (let step = 1; step <= 14; step++) {
+      const dt = new Date(anchorMs + step * 86_400_000);
+      const dateStr = dt.toISOString().slice(0, 10);
+      const wd = dt.getUTCDay();
+      const adj = wd === 0 || wd === 6 ? 0.88 : 1.04;
+      dailyRows.push({
+        date: dateStr,
+        label: formatShortDateLabel(dateStr),
+        actualDaily: null,
+        forecastDaily: Number((Math.max(0, rate) * adj).toFixed(2)),
+        isFuture: true,
+        isToday: false,
+      });
+    }
+
+    if (historyWindow === '90d') {
+      return aggregateWeeklyTimeline(dailyRows);
+    }
+    return { rows: dailyRows, todayLabel: formatShortDateLabel(lastDateStr) };
+  }, [activeProduct, productSummary, historyWindow, costs?.daysInMonth]);
+
+  if (products.length === 0) return null;
+
+  const displayedResources = showAllResources
+    ? activeProductResources
+    : activeProductResources.slice(0, 6);
+
   return (
-    <section id="product-portfolio" className="space-y-2.5">
+    <section id="product-portfolio" className="space-y-3" aria-label="Product Portfolio">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-baseline gap-2.5">
+        <div className="flex items-baseline gap-2.5">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            Predixion AI Product Cost Centers
+            Products
           </h2>
-          <span className="text-[11px] text-zinc-500">
-            Click a card to filter dashboard
+          <span className="text-xs text-zinc-400">
+            Select a product to view its usage, forecast, and services
           </span>
         </div>
 
@@ -102,16 +219,15 @@ export default function ProductPortfolioCards({
           <button
             type="button"
             onClick={() => onSelectProduct('all')}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#FF9900]/40 bg-[#FF9900]/10 px-2.5 py-1 text-xs font-semibold text-[#FF9900] transition hover:bg-[#FF9900]/20"
+            className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-200 transition hover:border-zinc-500"
           >
-            <RotateCcw className="h-3 w-3" />
-            <span>
-              Showing: {PRODUCT_THEME[selectedProduct]?.label || selectedProduct} · Reset to All Products
-            </span>
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Close {PRODUCT_THEME[selectedProduct]?.label || selectedProduct}</span>
           </button>
         )}
       </div>
 
+      {/* 4 Product Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {orderedProducts.map((prod) => {
           const theme = PRODUCT_THEME[prod.id] || PRODUCT_THEME.Extras;
@@ -124,103 +240,391 @@ export default function ProductPortfolioCards({
             <button
               key={prod.id}
               type="button"
-              onClick={() => onSelectProduct(isSelected ? 'all' : prod.id)}
-              className={`cp-card group flex flex-col justify-between rounded-2xl p-4 text-left transition ${
+              aria-expanded={isSelected}
+              onClick={() => {
+                setShowAllResources(false);
+                onSelectProduct(isSelected ? 'all' : prod.id);
+              }}
+              className={`cp-card flex flex-col justify-between rounded-xl p-4 text-left transition ${
                 isSelected
-                  ? theme.ring
+                  ? 'border-[#FF9900] bg-[#16161A]'
                   : isDimmed
-                    ? 'opacity-55 hover:opacity-90 hover:border-zinc-600'
+                    ? 'opacity-60 hover:border-zinc-600 hover:opacity-100'
                     : 'hover:border-zinc-600'
               }`}
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <div className={`flex h-9 w-9 items-center justify-center rounded-xl border ${theme.iconBox}`}>
-                      <Icon className="h-4 w-4" />
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-300">
+                      <Icon className="h-4 w-4" aria-hidden="true" />
                     </div>
                     <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-bold tracking-wide text-white">
-                          {theme.label || prod.name}
-                        </span>
-                        {isSelected && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />}
+                      <div className="text-sm font-semibold text-zinc-100">
+                        {theme.label || prod.name}
                       </div>
-                      <p className="text-[11px] text-zinc-400">{theme.subtitle}</p>
+                      <p className="text-xs text-zinc-400">{theme.subtitle}</p>
                     </div>
                   </div>
-                  <span className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${theme.pill}`}>
-                    {prod.sharePercent}% org
+                  <span className="font-mono text-xs text-zinc-400 tabular-nums">
+                    {prod.sharePercent}%
                   </span>
                 </div>
 
-                {/* MTD Spend & Projected Run-Rate */}
-                <div className="mt-3.5 flex items-baseline justify-between gap-2">
+                <div className="mt-4 flex items-baseline justify-between gap-2">
                   <div>
-                    <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
-                      MTD Spend
-                    </div>
-                    <div className="font-mono text-xl font-bold tracking-tight text-white tabular-nums">
+                    <div className="text-[11px] text-zinc-400">MTD Spend</div>
+                    <div className="font-mono text-xl font-bold text-zinc-100 tabular-nums">
                       {formatUsd(prod.mtdSpend)}
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
-                      Run-Rate
-                    </div>
-                    <div className="font-mono text-xs font-semibold text-[#FF9900] tabular-nums">
-                      {formatUsd(prod.projectedMonthlyUsd)}/mo
+                    <div className="text-[11px] text-zinc-400">Est. Monthly</div>
+                    <div className="font-mono text-xs font-medium text-zinc-300 tabular-nums">
+                      {formatUsd(prod.projectedMonthlyUsd)}
                     </div>
                   </div>
                 </div>
 
-                {/* Proportion Bar */}
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-zinc-800">
                   <div
-                    className={`h-full rounded-full transition-all ${theme.bar}`}
+                    className={`h-full rounded-full ${isSelected ? 'bg-[#FF9900]' : 'bg-zinc-500'}`}
                     style={{ width: `${Math.min(100, Math.max(4, prod.sharePercent))}%` }}
                   />
                 </div>
               </div>
 
-              {/* Service Counts & Live Running Instance Indicator */}
-              <div className="mt-3 space-y-2 border-t border-zinc-800/80 pt-2.5">
-                <div className="flex flex-wrap gap-1">
-                  {svcEntries.length === 0 ? (
-                    <span className="font-mono text-[10px] text-zinc-500">No resources in active regions</span>
-                  ) : (
-                    <>
-                      {svcEntries.slice(0, 5).map(([svcName, count]) => (
-                        <span
-                          key={svcName}
-                          className="rounded border border-zinc-800 bg-[#09090B] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300"
-                        >
-                          {svcName} ({count})
-                        </span>
-                      ))}
-                      {svcEntries.length > 5 && (
-                        <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
-                          +{svcEntries.length - 5} more
-                        </span>
-                      )}
-                    </>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between font-mono text-[11px]">
-                  <span className="inline-flex items-center gap-1.5 text-emerald-400 tabular-nums">
-                    <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
-                    <span>{prod.runningCount} running</span>
-                  </span>
-                  <span className="text-zinc-500 tabular-nums">
-                    {prod.totalResources} total · est ${Number(prod.estimatedMonthlyRunRate || 0).toFixed(0)}/mo
-                  </span>
-                </div>
+              <div className="mt-3 flex items-center justify-between border-t border-zinc-800 pt-2.5 font-mono text-xs text-zinc-400 tabular-nums">
+                <span>
+                  {prod.runningCount}/{prod.totalResources} active
+                </span>
+                <span>
+                  {svcEntries.length} {svcEntries.length === 1 ? 'service' : 'services'}
+                </span>
               </div>
             </button>
           );
         })}
       </div>
+
+      {/* Inline Expanded Product Usage & Services Panel */}
+      {activeProduct && (
+        <div
+          className="cp-card rounded-xl border-[#FF9900]/60 p-5"
+          role="region"
+          aria-label={`${PRODUCT_THEME[activeProduct.id]?.label || activeProduct.id} usage and services`}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-800 pb-4">
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h3 className="text-base font-semibold text-zinc-100">
+                  {PRODUCT_THEME[activeProduct.id]?.label || activeProduct.name} Usage &amp; Services
+                </h3>
+                <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-xs text-zinc-300 tabular-nums">
+                  {activeProduct.sharePercent}% of org spend
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-zinc-400">
+                {activeProduct.runningCount} running · {activeProduct.stoppedCount} stopped · Est. run-rate{' '}
+                <span className="font-mono text-zinc-200">
+                  {formatUsd(activeProduct.estimatedMonthlyRunRate)}/mo
+                </span>
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="cp-subcard inline-flex rounded-lg p-0.5 text-xs">
+                {[
+                  { id: '30d', label: '30D' },
+                  { id: '90d', label: '3M + Forecast' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setHistoryWindow(opt.id)}
+                    className={`rounded-md px-2.5 py-1 font-medium transition ${
+                      historyWindow === opt.id
+                        ? 'bg-zinc-800 text-zinc-100'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => onSelectProduct('all')}
+                aria-label="Close product details"
+                className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-12">
+            {/* Left: Product Usage + 14-Day Forecast Line Graph */}
+            <div className="lg:col-span-5">
+              <div className="mb-2 flex items-center justify-between text-xs">
+                <span className="font-medium text-zinc-200">
+                  {historyWindow === '90d' ? 'Weekly Usage & Forecast (3M)' : 'Daily Usage & 14-Day Forecast'}
+                </span>
+                <span className="text-zinc-400">Solid = actual · Dashed = forecast</span>
+              </div>
+              <div className="cp-subcard h-[220px] rounded-xl p-3">
+                {productTimelineData.rows.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <ComposedChart
+                      data={productTimelineData.rows}
+                      margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#27272A" vertical={false} />
+                      <XAxis
+                        dataKey="label"
+                        tick={{ fill: '#a1a1aa', fontSize: 10 }}
+                        axisLine={{ stroke: '#27272A' }}
+                        tickLine={false}
+                        interval={historyWindow === '90d' ? 1 : 'preserveStartEnd'}
+                        minTickGap={18}
+                      />
+                      <YAxis
+                        tick={{ fill: '#a1a1aa', fontSize: 11 }}
+                        axisLine={false}
+                        tickLine={false}
+                        tickFormatter={(v) => `$${v}`}
+                      />
+                      <Tooltip content={<ProductTimelineTooltip />} />
+                      {productTimelineData.todayLabel && (
+                        <ReferenceLine
+                          x={productTimelineData.todayLabel}
+                          stroke="#52525B"
+                          strokeDasharray="3 3"
+                        />
+                      )}
+                      <Line
+                        type="monotone"
+                        dataKey="actualDaily"
+                        name="Actual"
+                        stroke="#E4E4E7"
+                        strokeWidth={2}
+                        dot={historyWindow === '90d' ? { r: 2.5, fill: '#E4E4E7', strokeWidth: 0 } : false}
+                        connectNulls={false}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="forecastDaily"
+                        name="Forecast"
+                        stroke="#FF9900"
+                        strokeWidth={2}
+                        strokeDasharray="5 4"
+                        dot={historyWindow === '90d' ? { r: 2.5, fill: '#FF9900', strokeWidth: 0 } : false}
+                        connectNulls
+                      />
+                    </ComposedChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="flex h-full items-center justify-center text-xs text-zinc-400">
+                    No historical spend series available yet.
+                  </div>
+                )}
+              </div>
+
+              {/* Service Breakdown inside this Product */}
+              <div className="mt-4">
+                <div className="mb-2 text-xs font-medium text-zinc-300">
+                  Services Used ({(activeProduct.services || []).length})
+                </div>
+                <div className="space-y-1.5">
+                  {(activeProduct.services || []).map((svc) => (
+                    <div
+                      key={svc.service}
+                      className="cp-subcard flex items-center justify-between rounded-lg px-3 py-2 text-xs"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-zinc-200">{svc.service}</span>
+                        <span className="font-mono text-zinc-400">({svc.instanceCount})</span>
+                      </div>
+                      <div className="flex items-center gap-3 font-mono tabular-nums">
+                        <span className="text-zinc-200">{formatUsd(svc.mtdCost)} MTD</span>
+                        <span className="text-zinc-400">{svc.sharePercent}%</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Right: Resources Table inside this Product */}
+            <div className="lg:col-span-7">
+              <div className="mb-2 flex items-center justify-between text-xs">
+                <span className="font-medium text-zinc-200">
+                  Resources ({activeProductResources.length})
+                </span>
+                <span className="text-zinc-400">Click any resource to inspect full details</span>
+              </div>
+
+              {activeProductResources.length === 0 ? (
+                <div className="cp-subcard rounded-xl p-6 text-center text-xs text-zinc-400">
+                  No resources discovered for this product in the selected regions.
+                </div>
+              ) : (
+                <div className="cp-subcard overflow-hidden rounded-xl">
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-zinc-800 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                          <th className="px-3 py-2.5">Resource</th>
+                          <th className="px-3 py-2.5">Service</th>
+                          <th className="px-3 py-2.5">State</th>
+                          <th className="px-3 py-2.5">Region</th>
+                          <th className="px-3 py-2.5 text-right">Est./mo</th>
+                          <th className="px-3 py-2.5 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-800">
+                        {displayedResources.map((res) => {
+                          const lowerStatus = String(res.status || '').toLowerCase();
+                          const isRunning = ['running', 'available', 'active'].includes(lowerStatus);
+                          const isStopped = ['stopped', 'inactive'].includes(lowerStatus);
+                          const isTransitional = [
+                            'pending',
+                            'stopping',
+                            'rebooting',
+                            'starting',
+                            'modifying',
+                          ].includes(lowerStatus);
+
+                          return (
+                            <tr
+                              key={`${res.service}:${res.region}:${res.id}`}
+                              onClick={() => onInspectResource?.(res)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  onInspectResource?.(res);
+                                }
+                              }}
+                              tabIndex={0}
+                              className="cursor-pointer transition hover:bg-zinc-800/60"
+                            >
+                              <td className="px-3 py-2.5">
+                                <div className="flex items-center gap-1.5 font-medium text-zinc-100">
+                                  <span className="truncate max-w-[180px]">{res.name}</span>
+                                  <PanelRightOpen className="h-3 w-3 shrink-0 text-zinc-500" aria-hidden="true" />
+                                </div>
+                                <div className="font-mono text-[11px] text-zinc-400">{res.type}</div>
+                              </td>
+                              <td className="px-3 py-2.5 font-mono text-zinc-300">
+                                {res.serviceName || res.service.toUpperCase()}
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <span className="inline-flex items-center gap-1.5 text-xs capitalize text-zinc-200">
+                                  <span
+                                    className={`h-1.5 w-1.5 rounded-full ${
+                                      isRunning
+                                        ? 'bg-emerald-400'
+                                        : isStopped
+                                          ? 'bg-zinc-500'
+                                          : isTransitional
+                                            ? 'bg-amber-400'
+                                            : 'bg-rose-400'
+                                    }`}
+                                  />
+                                  {res.status}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2.5 font-mono text-zinc-400">{res.region}</td>
+                              <td className="px-3 py-2.5 text-right font-mono text-zinc-200 tabular-nums">
+                                ${Number(res.estimatedMonthlyUsd || 0).toFixed(2)}
+                              </td>
+                              <td
+                                className="px-3 py-2.5 text-right"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="inline-flex items-center gap-1">
+                                  {res.service === 'ec2' && onOpenActionModal && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={isTransitional || lowerStatus === 'running'}
+                                        onClick={() => onOpenActionModal(res, 'start')}
+                                        title="Start EC2 Instance"
+                                        aria-label={`Start ${res.name}`}
+                                        className="rounded border border-zinc-700 p-1 text-zinc-300 transition hover:border-emerald-500/50 hover:text-emerald-400 disabled:opacity-30"
+                                      >
+                                        <Play className="h-3 w-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isTransitional || lowerStatus === 'stopped'}
+                                        onClick={() => onOpenActionModal(res, 'stop')}
+                                        title="Stop EC2 Instance"
+                                        aria-label={`Stop ${res.name}`}
+                                        className="rounded border border-zinc-700 p-1 text-zinc-300 transition hover:border-rose-500/50 hover:text-rose-400 disabled:opacity-30"
+                                      >
+                                        <Square className="h-3 w-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isTransitional || lowerStatus !== 'running'}
+                                        onClick={() => onOpenActionModal(res, 'reboot')}
+                                        title="Reboot EC2 Instance"
+                                        aria-label={`Reboot ${res.name}`}
+                                        className="rounded border border-zinc-700 p-1 text-zinc-300 transition hover:border-[#FF9900]/50 hover:text-[#FF9900] disabled:opacity-30"
+                                      >
+                                        <RotateCw className="h-3 w-3" />
+                                      </button>
+                                    </>
+                                  )}
+                                  {onReassignProduct && (
+                                    <select
+                                      value={res.product || 'Extras'}
+                                      onChange={(e) => onReassignProduct(res, e.target.value)}
+                                      aria-label={`Reassign product for ${res.name}`}
+                                      className="rounded border border-zinc-700 bg-[#09090B] px-1.5 py-1 font-mono text-[11px] text-zinc-300 outline-none hover:border-zinc-500"
+                                    >
+                                      {PRODUCT_ORDER.map((prod) => (
+                                        <option key={prod} value={prod}>
+                                          {PRODUCT_THEME[prod]?.label || prod}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {activeProductResources.length > 6 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllResources((v) => !v)}
+                      className="flex w-full items-center justify-center gap-1 border-t border-zinc-800 py-2 text-xs font-medium text-zinc-400 transition hover:bg-zinc-800/50 hover:text-zinc-200"
+                    >
+                      {showAllResources ? (
+                        <>
+                          <ChevronUp className="h-3.5 w-3.5" />
+                          <span>Show fewer</span>
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="h-3.5 w-3.5" />
+                          <span>Show all {activeProductResources.length} resources</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

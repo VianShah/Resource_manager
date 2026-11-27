@@ -1,0 +1,20 @@
+{
+  "_note": "FOR FOUNDER REVIEW. Voice-agent platform price per MINUTE of connected conversation, INR, excluding GST, from docs.sarvam.ai/voice-agents/pricing on 26-Nov-2026. One rate covers platform + STT + LLM + TTS. Each connected call is rounded UP to a 60-second unit. Unanswered, busy and failed calls are free. Telephony is billed separately. Set SARVAM_VOICE_RATE_INR_PER_MIN in .env to use a negotiated all-in rate instead. VERIFY against the live page and your contract.",
+  "source": "https://docs.sarvam.ai/voice-agents/pricing.md",
+  "checked": "2026-11-26",
+  "currency": "INR",
+  "excludesGst": true,
+  "billingUnitSeconds": 60,
+  "plans": { "billed_average": 3.29, "payg": 3.5, "pro": 3.25, "growth": 3.15, "business": 3.0 },
+  "billedReference": {
+    "_note": "Derived from the Sarvam billing screen read on 26-Nov-2026 (Aug 01 to Nov 26 2026). The unit count is shown rounded (53.8K), so the true average is about 3.285 to 3.292. It is a blend over the period, not a published tier. FOR FOUNDER REVIEW; refresh from the billing page when the plan changes.",
+    "voiceAgentUnits60s": 53800,
+    "voiceAgentSpendInr": 176917.75,
+    "averageInrPerUnit": 3.2884,
+    "simulatedRunAvgInr": 2.0,
+    "telephonyInrPerPulseApprox": 0.24,
+    "telephonyNote": "3.1K pulses cost INR 744.20 (about 0.24 each, which would be 0.20 plus 18% GST; unconfirmed). Telephony is shown on the Vobiz card, not here.",
+    "creditsLeft": 25711
+  },
+  "telephony": "Extra and not included here: bring-your-own is free on Sarvam; Vobiz is listed at INR 0.20 per 30 second pulse. Real telephony spend is shown on the Vobiz card."
+}

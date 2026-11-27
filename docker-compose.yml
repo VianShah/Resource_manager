@@ -9,6 +9,9 @@ services:
     environment:
       - PORT=4000
       - NODE_ENV=production
+      # Required because NODE_ENV=production is treated as a hosted deployment (login required, read-only).
+      - CLOUDPULSE_PASSWORD=${CLOUDPULSE_PASSWORD:-}
+      - CLOUDPULSE_ALLOW_ACTIONS=${CLOUDPULSE_ALLOW_ACTIONS:-}
       - DEMO_MODE=${DEMO_MODE:-true}
       - AWS_REGION=${AWS_REGION:-us-east-1}
       - AWS_REGIONS=${AWS_REGIONS:-us-east-1,us-west-2,eu-west-1,ap-south-1}

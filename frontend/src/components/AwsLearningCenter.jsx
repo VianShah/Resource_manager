@@ -263,50 +263,44 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
 
   return (
     <section id="aws-learning-center" className="space-y-5">
-      {/* Hero Banner with CloudPulse AWS Branding */}
-      <div className="cp-card relative overflow-hidden rounded-2xl border-[#FF9900]/30 p-5">
-        <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-[#FF9900]/10 blur-3xl" />
+      {/* Header Banner */}
+      <div className="cp-card rounded-xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#FF9900]/50 bg-[#252F3E] shadow-lg shadow-[#FF9900]/10">
-              <GraduationCap className="h-6 w-6 text-[#FF9900]" />
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-[#FF9900]">
+              <GraduationCap className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-bold tracking-tight text-white sm:text-lg">
-                  Cloud<span className="text-[#FF9900]">Pulse</span> AWS Learning Center
-                </h2>
-                <span className="rounded border border-[#FF9900]/40 bg-[#252F3E] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FF9900]">
-                  AWS-Only Scope
-                </span>
-              </div>
+              <h2 className="text-base font-semibold tracking-tight text-zinc-100">
+                AWS Learning Center
+              </h2>
               <p className="mt-0.5 text-xs text-zinc-400">
-                Search curated AWS service architecture &amp; FinOps guides locally, or ask live AWS doubts through your configured environment LLM API key.
+                Search curated AWS service architecture &amp; FinOps guides locally, or ask AWS questions through your configured LLM API key.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <div
-              className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium ${
+              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${
                 llmStatus.enabled
-                  ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
-                  : 'border-amber-500/35 bg-amber-500/10 text-amber-300'
+                  ? 'border-zinc-700 bg-zinc-900 text-emerald-400'
+                  : 'border-zinc-700 bg-zinc-900 text-zinc-300'
               }`}
             >
               {llmStatus.enabled ? (
                 <>
-                  <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                  <ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden="true" />
                   <span>
                     LLM Active:{' '}
-                    <strong className="font-mono text-white">
+                    <strong className="font-mono text-zinc-100">
                       {llmStatus.provider} ({llmStatus.model})
                     </strong>
                   </span>
                 </>
               ) : (
                 <>
-                  <Lock className="h-4 w-4 text-amber-400" />
+                  <Lock className="h-4 w-4 text-zinc-400" aria-hidden="true" />
                   <span>Chatbot Locked · Add LLM API Key in .env</span>
                 </>
               )}
@@ -316,11 +310,11 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
               type="button"
               onClick={handleRecheckEnv}
               disabled={checkingEnv}
-              className="cp-subcard inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-[#FF9900]/50 disabled:opacity-50"
+              className="cp-subcard inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-600 disabled:opacity-50"
               title="Re-read .env for OPENAI_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY"
             >
-              <RefreshCw className={`h-3.5 w-3.5 text-[#FF9900] ${checkingEnv ? 'animate-spin' : ''}`} />
-              <span>Re-check .env Key</span>
+              <RefreshCw className={`h-3.5 w-3.5 text-zinc-300 ${checkingEnv ? 'animate-spin' : ''}`} />
+              <span>Re-check .env</span>
             </button>
           </div>
         </div>

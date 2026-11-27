@@ -355,26 +355,46 @@ export class ProductClassifier {
       };
     });
 
-    // Build daily spend by product series
+    // Build daily spend by product series (current month + 3-month history)
+    const apportionDays = (days) =>
+      (days || []).map((day) => {
+        const row = {
+          date: day.date,
+          label: day.label,
+          total: day.total,
+        };
+        for (const p of products) {
+          const w = totalProductMtd > 0 ? p.mtdSpend / totalProductMtd : p.id === 'Extras' ? 1 : 0;
+          row[p.id] = Number((Number(day.total || 0) * w).toFixed(2));
+        }
+        return row;
+      });
+
     const dailyProductSpend =
       Array.isArray(costData?.dailyProductSpend) && costData.dailyProductSpend.length > 0
         ? costData.dailyProductSpend
-        : (costData?.dailySpend || []).map((day) => {
-            const row = {
-              date: day.date,
-              label: day.label,
-              total: day.total,
-            };
-            for (const p of products) {
-              const w = totalProductMtd > 0 ? p.mtdSpend / totalProductMtd : p.id === 'Extras' ? 1 : 0;
-              row[p.id] = Number((Number(day.total || 0) * w).toFixed(2));
-            }
-            return row;
-          });
+        : apportionDays(costData?.dailySpend);
+
+    const historicalDailyProductSpend =
+      Array.isArray(costData?.historicalDailyProductSpend) && costData.historicalDailyProductSpend.length > 0
+        ? costData.historicalDailyProductSpend
+        : apportionDays(costData?.historicalDailySpend || costData?.dailySpend);
+
+    const monthlyProductHistory = (costData?.monthlyHistory || []).map((m) => {
+      if (m.LeadX !== undefined) return m;
+      const row = { ...m };
+      for (const p of products) {
+        const w = totalProductMtd > 0 ? p.mtdSpend / totalProductMtd : p.id === 'Extras' ? 1 : 0;
+        row[p.id] = Number((Number(m.total || 0) * w).toFixed(2));
+      }
+      return row;
+    });
 
     return {
       products,
       dailyProductSpend,
+      historicalDailyProductSpend,
+      monthlyProductHistory,
       totalMtd: Number(totalMtd.toFixed(2)),
       totalProjectedRunRate: Number(
         products.reduce((s, p) => s + p.projectedMonthlyUsd, 0).toFixed(2)

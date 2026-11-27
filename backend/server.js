@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import dns from 'node:dns';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,6 +21,10 @@ import { defaultLearningService } from './core/learningCenter.js';
 import { defaultProductClassifier } from './core/productClassifier.js';
 import { enrichResourceWithCost } from './core/pricingEstimator.js';
 import { applyLiveAwsProductTag } from './core/awsTagUpdater.js';
+import { getRecentDeployments } from './core/deploymentTracker.js';
+import { defaultVendorRegistry } from './core/vendorRegistry.js';
+import { defaultVendorStore } from './core/vendorStore.js';
+import { defaultSnapshotStore } from './core/snapshotStore.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -84,6 +89,27 @@ function filterResources(resources, { search = '', status = '', product = '' } =
   });
 }
 
+const isHosted = (env = process.env) => env.NODE_ENV === 'production' || Boolean(env.RENDER);
+
+function actionsAllowed(env = process.env) {
+  if (env.CLOUDPULSE_ALLOW_ACTIONS === 'true') return true;
+  if (env.CLOUDPULSE_ALLOW_ACTIONS === 'false') return false;
+  return !isHosted(env);
+}
+
+function safeEqual(a, b) {
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+/** A hosted deployment without a login would let anyone on the internet see company spend and stop servers. */
+export function assertSafeToExpose(env = process.env) {
+  if (isHosted(env) && !String(env.CLOUDPULSE_PASSWORD || '').trim()) {
+    throw new Error('Refusing to start: a hosted deployment (NODE_ENV=production or Render) needs CLOUDPULSE_PASSWORD set.');
+  }
+}
+
 export async function createApp({
   initialDemoMode = process.env.DEMO_MODE !== 'false',
   defaultRegions = null,
@@ -94,15 +120,51 @@ export async function createApp({
   credentialDetector = detectAwsCredentials,
   learningService = defaultLearningService,
   productClassifier = defaultProductClassifier,
+  vendorRegistry = defaultVendorRegistry,
+  vendorStore = defaultVendorStore,
+  snapshotStore = defaultSnapshotStore,
 } = {}) {
   if (productClassifier && pluginRegistry) {
     pluginRegistry.productClassifier = productClassifier;
   }
   await pluginRegistry.loadPlugins();
+  await vendorRegistry.loadVendors();
 
   const app = express();
-  app.use(cors());
+  // Hosted deployments are same-origin only; locally the Vite dev server (another port) needs CORS.
+  app.use(cors(isHosted() ? { origin: false } : undefined));
   app.use(express.json());
+
+  // Health check for the host (Render). Carries no data, so it sits outside the login.
+  app.get('/healthz', (_req, res) => res.json({ ok: true }));
+
+  // Login (HTTP Basic) whenever CLOUDPULSE_PASSWORD is set. Fail-closed on hosted deployments (see assertSafeToExpose).
+  // The two agent write routes keep their own bearer-token check, so agents are not asked for the browser login.
+  const AGENT_WRITE_ROUTE = /^\/api\/vendors\/[^/]+\/(usage|manual)$/;
+  app.use((req, res, next) => {
+    const password = process.env.CLOUDPULSE_PASSWORD;
+    if (!password) return next();
+    if (req.method === 'POST' && AGENT_WRITE_ROUTE.test(req.path)) return next();
+    const header = String(req.headers.authorization || '');
+    if (/^basic /i.test(header)) {
+      const decoded = Buffer.from(header.slice(6), 'base64').toString('utf8');
+      const cut = decoded.indexOf(':');
+      const user = cut >= 0 ? decoded.slice(0, cut) : decoded;
+      const pass = cut >= 0 ? decoded.slice(cut + 1) : '';
+      if (safeEqual(user, process.env.CLOUDPULSE_USER || 'admin') && safeEqual(pass, password)) return next();
+    }
+    res.set('WWW-Authenticate', 'Basic realm="CloudPulse", charset="UTF-8"').status(401).send('Login required');
+  });
+
+  // Start, stop, reboot and retag change real AWS resources. Allowed on a developer machine,
+  // OFF by default on a hosted deployment, and only turned on by CLOUDPULSE_ALLOW_ACTIONS=true.
+  function refuseActions(res) {
+    if (!actionsAllowed()) {
+      res.status(403).json({ error: 'Start, stop, reboot and retag are disabled on this deployment (read-only). Set CLOUDPULSE_ALLOW_ACTIONS=true to enable them.' });
+      return true;
+    }
+    return false;
+  }
 
   const configuredRegions = parseCommaList(process.env.AWS_REGIONS);
   const activeDefaultRegions =
@@ -115,22 +177,85 @@ export async function createApp({
   const state = {
     demoMode: initialDemoMode,
     inventoryCache: new Map(),
+    usingSnapshot: false, // true while demo mode is replaying saved live inventory (it is read-only)
   };
+
+  // ---- Demo mode = replay of the last LIVE numbers, never invented ones -----------------------------
+  // Live pulls are saved as snapshots. Demo mode serves them with the time they were captured.
+  // If nothing has been captured yet it falls back to the old simulated data and says so (fromSnapshot:false).
+  const rawCostService = costService;
+  costService = Object.create(rawCostService);
+  costService.getCosts = async (opts = {}) => {
+    const key = `costs-${opts.excludeCredits === false ? 'net' : 'gross'}`;
+    if (opts.demoMode) {
+      const snap = await snapshotStore.read(key);
+      if (snap) return { ...snap.data, fromSnapshot: true, snapshotAt: snap.savedAt };
+      return { ...(await rawCostService.getCosts(opts)), fromSnapshot: false, snapshotAt: null };
+    }
+    const live = await rawCostService.getCosts(opts);
+    await snapshotStore.write(key, live).catch(() => {});
+    return live;
+  };
+  costService.getBillingSummary = async (opts = {}) => {
+    if (opts.demoMode) {
+      const snap = await snapshotStore.read('billing');
+      if (snap) return { ...snap.data, fromSnapshot: true, snapshotAt: snap.savedAt };
+      return { ...(await rawCostService.getBillingSummary(opts)), fromSnapshot: false, snapshotAt: null };
+    }
+    const live = await rawCostService.getBillingSummary(opts);
+    await snapshotStore.write('billing', live).catch(() => {});
+    return live;
+  };
+
+  async function readInventorySnapshot(regions, services) {
+    const resources = [];
+    const stamps = [];
+    for (const key of await snapshotStore.keys('inventory-')) {
+      const snap = await snapshotStore.read(key);
+      if (!snap) continue;
+      const region = key.slice('inventory-'.length);
+      if (regions.length > 0 && !regions.includes(region)) continue;
+      stamps.push(snap.savedAt);
+      resources.push(...snap.data.filter((r) => services.length === 0 || services.includes(r.service)));
+    }
+    if (stamps.length === 0) return null;
+    return { resources, errors: [], snapshotAt: stamps.sort()[0] };
+  }
+
+  async function writeInventorySnapshot(resources, regions) {
+    const byRegion = new Map(regions.map((r) => [r, []]));
+    for (const res of resources) {
+      if (!byRegion.has(res.region)) byRegion.set(res.region, []);
+      byRegion.get(res.region).push(res);
+    }
+    for (const [region, list] of byRegion) await snapshotStore.write(`inventory-${region}`, list).catch(() => {});
+  }
 
   async function getCachedInventory({ regions, services = [], forceRefresh = false }) {
     const key = `${state.demoMode ? 'demo' : 'live'}:${regions.slice().sort().join(',')}:${services.slice().sort().join(',')}`;
     const existing = state.inventoryCache.get(key);
     if (!forceRefresh && existing && existing.expiresAt > Date.now()) {
+      state.usingSnapshot = state.demoMode && Boolean(existing.value.snapshotAt);
       return existing.value;
     }
-    const value = await pluginRegistry.listAllResources({
-      regions,
-      services,
-      demoMode: state.demoMode,
-      mockStore,
-    });
+    let value = null;
+    if (state.demoMode) value = await readInventorySnapshot(regions, services);
+    state.usingSnapshot = Boolean(value);
+    if (!value) {
+      value = await pluginRegistry.listAllResources({ regions, services, demoMode: state.demoMode, mockStore });
+      // Save a snapshot only from a full live scan of ALL services (a filtered scan would hide other services).
+      if (!state.demoMode && services.length === 0 && value.resources.length > 0) await writeInventorySnapshot(value.resources, regions);
+    }
     state.inventoryCache.set(key, { value, expiresAt: Date.now() + 45_000 });
     return value;
+  }
+
+  function refuseWhileSnapshot(res) {
+    if (state.demoMode && state.usingSnapshot) {
+      res.status(409).json({ error: 'Demo mode is replaying saved live data, which is read-only. Switch to Live AWS to start, stop or retag resources.' });
+      return true;
+    }
+    return false;
   }
 
   app.get('/api/health', async (_req, res) => {
@@ -145,6 +270,7 @@ export async function createApp({
       availableRegions: Array.from(new Set([...activeDefaultRegions, ...DEFAULT_REGIONS])),
       sseClients: sseEmitter.getClientCount(),
       learningCenterLlm: learningService.getStatus(),
+      snapshots: await snapshotStore.summary(),
       timestamp: new Date().toISOString(),
     });
   });
@@ -198,9 +324,11 @@ export async function createApp({
         source: state.demoMode ? 'Simulated Environment' : credentials.source,
       });
 
+      vendorRegistry.invalidate();
       res.json({
         demoMode: state.demoMode,
         credentials,
+        snapshots: await snapshotStore.summary(),
       });
     } catch (err) {
       next(err);
@@ -213,11 +341,12 @@ export async function createApp({
       const services = parseCommaList(req.query.services);
       const effectiveRegions = regions.length > 0 ? regions : activeDefaultRegions;
 
-      const { resources: rawResources, errors } = await getCachedInventory({
+      const inventory = await getCachedInventory({
         regions: effectiveRegions,
         services,
         forceRefresh: req.query.notify === 'true',
       });
+      const { resources: rawResources, errors } = inventory;
 
       const filtered = filterResources(rawResources, {
         search: req.query.search || '',
@@ -246,6 +375,7 @@ export async function createApp({
           pluginsLoaded: pluginRegistry.getPlugins().map((p) => p.id),
           errors,
           syncedAt,
+          snapshotAt: inventory.snapshotAt || null,
         },
       });
     } catch (err) {
@@ -261,6 +391,8 @@ export async function createApp({
       if (!action) {
         return res.status(400).json({ error: 'Action is required in request body.' });
       }
+      if (refuseActions(res)) return;
+      if (refuseWhileSnapshot(res)) return;
 
       const result = await pluginRegistry.performAction({
         serviceId: service,
@@ -288,6 +420,8 @@ export async function createApp({
     try {
       const { service, id } = req.params;
       const { product, region } = req.body || {};
+      if (refuseActions(res)) return;
+      if (refuseWhileSnapshot(res)) return;
 
       const canonical = productClassifier.normalizeProductName(product);
       if (!canonical) {
@@ -400,6 +534,43 @@ export async function createApp({
       });
       res.json({
         ...costs,
+        demoMode: state.demoMode,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/billing', async (req, res, next) => {
+    try {
+      const forceRefresh = req.query.forceRefresh === 'true';
+      const credentials = state.demoMode ? { accountId: 'demo' } : await credentialDetector();
+      const billing = await costService.getBillingSummary({
+        demoMode: state.demoMode,
+        accountId: credentials.accountId || 'default',
+        forceRefresh,
+      });
+      res.json({
+        ...billing,
+        demoMode: state.demoMode,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/deployments', async (req, res, next) => {
+    try {
+      const regions = parseCommaList(req.query.regions);
+      const effectiveRegions = regions.length > 0 ? regions : activeDefaultRegions;
+      const { resources } = await getCachedInventory({ regions: effectiveRegions });
+      const deployments = await getRecentDeployments({
+        resources,
+        regions: effectiveRegions,
+        demoMode: state.demoMode,
+      });
+      res.json({
+        deployments,
         demoMode: state.demoMode,
       });
     } catch (err) {
@@ -597,6 +768,81 @@ export async function createApp({
     }
   });
 
+  // ---- Company services (non-AWS vendors) ------------------------------------------------
+  // Writes (manual balances, usage events) need VENDOR_INGEST_TOKEN. With no token set they are refused.
+  function requireIngestToken(req, res, next) {
+    const expected = String(process.env.VENDOR_INGEST_TOKEN || '');
+    const given = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const a = Buffer.from(given);
+    const b = Buffer.from(expected);
+    if (!expected || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return res.status(401).json({ error: 'Missing or wrong bearer token (set VENDOR_INGEST_TOKEN).' });
+    }
+    next();
+  }
+
+  app.get('/api/vendors', async (req, res, next) => {
+    try {
+      if (state.demoMode) {
+        // Demo mode: replay each service's last LIVE numbers with the time they were captured. No outside calls.
+        const vendors = [];
+        for (const v of vendorRegistry.list()) {
+          const snap = await snapshotStore.read(`vendor-${v.id}`);
+          vendors.push(
+            snap
+              ? { ...snap.data, snapshotAt: snap.savedAt }
+              : { ...v, mode: 'api', status: 'no_snapshot', configured: false, spendInr: null, spendBasis: null, balance: null, usage: [], series: [], hourly: [], warnings: [], notes: [], unverified: [], snapshotAt: null, setup: 'No live data has been captured for this service yet. Switch to Live to capture it.' }
+          );
+        }
+        const withSpend = vendors.filter((v) => v.spendInr !== null && v.spendInr !== undefined);
+        const stamps = vendors.map((v) => v.snapshotAt).filter(Boolean).sort();
+        return res.json({
+          vendors,
+          totals: { spendInr: Math.round(withSpend.reduce((s, v) => s + v.spendInr, 0) * 100) / 100, reporting: withSpend.length, notReporting: vendors.filter((v) => v.spendInr === null || v.spendInr === undefined).map((v) => v.id) },
+          usdInr: Number(process.env.USD_INR) || 88,
+          demo: true,
+          snapshotAt: stamps[0] || null,
+          generatedAt: new Date().toISOString(),
+        });
+      }
+      const data = await vendorRegistry.collectAll({ forceRefresh: req.query.forceRefresh === 'true' });
+      // Keep the last good result per service; a service that errors now does not overwrite its last good numbers.
+      for (const v of data.vendors) {
+        if (v.status === 'ok') await snapshotStore.write(`vendor-${v.id}`, v).catch(() => {});
+      }
+      res.json({ ...data, demo: false, snapshotAt: null });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/vendors/:id/manual', requireIngestToken, async (req, res, next) => {
+    try {
+      if (!vendorRegistry.get(req.params.id)) return res.status(404).json({ error: 'Unknown vendor' });
+      const entry = await vendorStore.setManual(req.params.id, req.body || {});
+      vendorRegistry.invalidate();
+      res.json({ ok: true, entry });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/vendors/:id/usage', requireIngestToken, async (req, res, next) => {
+    try {
+      const vendor = vendorRegistry.get(req.params.id);
+      if (!vendor) return res.status(404).json({ error: 'Unknown vendor' });
+      const body = { ...(req.body || {}) };
+      if ((body.costInr === undefined || body.costInr === null) && typeof vendor.priceEvent === 'function') {
+        body.costInr = vendor.priceEvent(body); // e.g. Sarvam: priced from config/sarvam-rates.json
+      }
+      const result = await vendorStore.addEvent(req.params.id, body);
+      if (result.stored) vendorRegistry.invalidate();
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   const frontendDistDir = path.resolve(__dirname, '../frontend/dist');
   const frontendIndexHtml = path.join(frontendDistDir, 'index.html');
   if (fs.existsSync(frontendIndexHtml)) {
@@ -621,6 +867,12 @@ const isMainModule =
   process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
 if (isMainModule) {
+  try {
+    assertSafeToExpose();
+  } catch (err) {
+    console.error(`[aws-manager-backend] ${err.message}`);
+    process.exit(1);
+  }
   const port = Number(process.env.PORT || 4000);
   const app = await createApp();
   app.listen(port, () => {

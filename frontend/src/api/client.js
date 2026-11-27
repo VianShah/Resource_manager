@@ -55,6 +55,24 @@ export function fetchCosts({ forceRefresh = false, excludeCredits = true } = {})
   return requestJson(`/api/costs${qs ? `?${qs}` : ''}`);
 }
 
+export function fetchBilling({ forceRefresh = false } = {}) {
+  const params = new URLSearchParams();
+  if (forceRefresh) params.set('forceRefresh', 'true');
+  const qs = params.toString();
+  return requestJson(`/api/billing${qs ? `?${qs}` : ''}`);
+}
+
+export function fetchVendors({ forceRefresh = false } = {}) {
+  return requestJson(`/api/vendors${forceRefresh ? '?forceRefresh=true' : ''}`);
+}
+
+export function fetchDeployments({ regions = [] } = {}) {
+  const params = new URLSearchParams();
+  if (regions.length > 0) params.set('regions', regions.join(','));
+  const qs = params.toString();
+  return requestJson(`/api/deployments${qs ? `?${qs}` : ''}`);
+}
+
 export function fetchInsights({ regions = [], excludeCredits = true } = {}) {
   const params = new URLSearchParams();
   if (regions.length > 0) params.set('regions', regions.join(','));

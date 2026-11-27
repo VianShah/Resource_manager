@@ -90,6 +90,9 @@ export default function ResourceDrawer({
       onClick={onClose}
     >
       <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Details for ${resource.name}`}
         className="cp-card flex h-full w-full max-w-lg flex-col border-y-0 border-r-0 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -97,25 +100,26 @@ export default function ResourceDrawer({
         <div className="flex items-start justify-between gap-3 border-b border-[var(--cp-border)] p-5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md border border-[#FF9900]/30 bg-[#252F3E] px-2 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#FF9900]">
+              <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[11px] font-medium uppercase text-zinc-200">
                 {resource.serviceName || resource.service}
               </span>
-              <span className="cp-subcard rounded-md px-2 py-0.5 font-mono text-[11px]">
+              <span className="cp-subcard rounded px-2 py-0.5 font-mono text-[11px] text-zinc-300">
                 {resource.region}
               </span>
               <StatusBadge status={resource.status} />
               <ProductBadge product={resource.product || 'Extras'} />
             </div>
-            <h3 className="mt-2.5 truncate text-base font-semibold" title={resource.name}>
+            <h3 className="mt-2.5 truncate text-base font-semibold text-zinc-100" title={resource.name}>
               {resource.name}
             </h3>
             <div className="mt-1 flex items-center gap-2">
-              <span className="truncate font-mono text-xs text-[var(--cp-muted)]">{resource.id}</span>
+              <span className="truncate font-mono text-xs text-zinc-400">{resource.id}</span>
               <button
                 type="button"
                 onClick={() => copyValue('id', resource.id)}
-                className="rounded p-1 text-[var(--cp-muted)] transition hover:text-[#FF9900]"
+                className="rounded p-1 text-zinc-400 transition hover:text-[#FF9900]"
                 title="Copy Resource ID"
+                aria-label="Copy Resource ID"
               >
                 {copiedKey === 'id' ? (
                   <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -128,7 +132,8 @@ export default function ResourceDrawer({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[var(--cp-muted)] transition hover:bg-zinc-800/50 hover:text-[var(--cp-text)]"
+            aria-label="Close resource drawer"
+            className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
           >
             <X className="h-4 w-4" />
           </button>
@@ -219,67 +224,19 @@ export default function ResourceDrawer({
                 <div className="font-mono text-xl font-bold text-[#FF9900] tabular-nums">
                   ${Number(resource.estimatedMonthlyUsd || 0).toFixed(2)}/mo
                 </div>
-                <div className="font-mono text-[11px] text-[var(--cp-muted)]">
+                <div className="font-mono text-[11px] text-zinc-400">
                   ${Number(resource.estimatedHourlyUsd || 0).toFixed(4)}/hr on-demand est.
                 </div>
-                {resource.classificationSource && (
-                  <div className="mt-1 font-mono text-[10px] text-zinc-500">
-                    Rule: <span className="text-zinc-300">{resource.classificationSource}</span>
-                  </div>
-                )}
               </div>
-              <div className="flex h-10 items-end gap-1">
+              <div className="flex h-10 items-end gap-1" aria-hidden="true">
                 {sevenDaySeries.map((val, idx) => (
                   <div
                     key={idx}
                     title={`Day -${6 - idx}: $${val.toFixed(2)}`}
-                    className="w-3 rounded-t bg-[#FF9900]/80"
+                    className="w-3 rounded-t bg-zinc-500"
                     style={{ height: `${Math.max(18, Math.round((val / maxBar) * 100))}%` }}
                   />
                 ))}
-              </div>
-            </div>
-            {/* Simulated / Telemetry CPU & Memory Sparkline */}
-            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-zinc-800/80 pt-3">
-              <div>
-                <div className="flex items-center justify-between font-mono text-[10px] text-zinc-400">
-                  <span>CPU Utilization</span>
-                  <span className="text-cyan-400">
-                    {['running', 'available', 'active'].includes(lowerStatus) ? '38%' : '0%'}
-                  </span>
-                </div>
-                <div className="mt-1 flex h-4 items-end gap-0.5">
-                  {(['running', 'available', 'active'].includes(lowerStatus)
-                    ? [26, 34, 42, 31, 48, 39, 35, 38]
-                    : [4, 4, 4, 4, 4, 4, 4, 4]
-                  ).map((pct, i) => (
-                    <div
-                      key={i}
-                      className="flex-1 rounded-t bg-cyan-500/70"
-                      style={{ height: `${pct}%` }}
-                    />
-                  ))}
-                </div>
-              </div>
-              <div>
-                <div className="flex items-center justify-between font-mono text-[10px] text-zinc-400">
-                  <span>Memory Pressure</span>
-                  <span className="text-indigo-300">
-                    {['running', 'available', 'active'].includes(lowerStatus) ? '54%' : '0%'}
-                  </span>
-                </div>
-                <div className="mt-1 flex h-4 items-end gap-0.5">
-                  {(['running', 'available', 'active'].includes(lowerStatus)
-                    ? [46, 51, 49, 55, 58, 52, 53, 54]
-                    : [4, 4, 4, 4, 4, 4, 4, 4]
-                  ).map((pct, i) => (
-                    <div
-                      key={i}
-                      className="flex-1 rounded-t bg-indigo-400/75"
-                      style={{ height: `${pct}%` }}
-                    />
-                  ))}
-                </div>
               </div>
             </div>
           </div>

@@ -77,6 +77,9 @@ export default function ActionModal({ modalState, demoMode, submitting, onClose,
       onClick={() => !submitting && onClose()}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={cfg.title}
         className="cp-card w-full max-w-lg rounded-2xl p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >

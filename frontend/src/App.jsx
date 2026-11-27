@@ -15,6 +15,8 @@ import {
   fetchHealth,
   fetchResources,
   fetchCosts,
+  fetchBilling,
+  fetchDeployments,
   fetchInsights,
   fetchProducts,
   fetchRecentEvents,
@@ -37,6 +39,8 @@ import EventStream from './components/EventStream.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
 import AwsLearningCenter from './components/AwsLearningCenter.jsx';
 import ProductPortfolioCards from './components/ProductPortfolioCards.jsx';
+import VendorsPanel from './components/VendorsPanel.jsx';
+import { timeAgo, istStamp } from './utils/timeAgo.js';
 
 const SSO_ERROR_RE =
   /token is expired|sso session|expiredtoken|invalidclienttokenid|credentialsprovidererror|unable to load credentials|could not load credentials/i;
@@ -107,6 +111,7 @@ export default function App() {
   const [productFilter, setProductFilter] = useState('all');
   const [demoMode, setDemoMode] = useState(true);
   const [credentials, setCredentials] = useState(null);
+  const [snapshots, setSnapshots] = useState(null); // when each kind of live data was last captured (demo mode replays these)
   const [availableRegions, setAvailableRegions] = useState([
     'ap-south-1',
     'us-east-1',
@@ -117,6 +122,8 @@ export default function App() {
 
   const [resources, setResources] = useState([]);
   const [costs, setCosts] = useState(null);
+  const [billing, setBilling] = useState(null);
+  const [deployments, setDeployments] = useState([]);
   const [insights, setInsights] = useState(null);
   const [excludeCredits, setExcludeCredits] = useState(true);
   const [events, setEvents] = useState([]);
@@ -191,6 +198,27 @@ export default function App() {
     [selectedRegions, excludeCredits]
   );
 
+  const loadBilling = useCallback(async ({ forceRefresh = false } = {}) => {
+    try {
+      const data = await fetchBilling({ forceRefresh });
+      setBilling(data);
+    } catch {
+      // Non-fatal if billing endpoint fails
+    }
+  }, []);
+
+  const loadDeployments = useCallback(
+    async ({ regions = selectedRegions } = {}) => {
+      try {
+        const data = await fetchDeployments({ regions });
+        setDeployments(data.deployments || []);
+      } catch {
+        // Non-fatal if deployments endpoint fails
+      }
+    },
+    [selectedRegions]
+  );
+
   const loadResources = useCallback(
     async ({ regions = selectedRegions, notify = false, creds = credentials } = {}) => {
       setLoadingResources(true);
@@ -261,6 +289,7 @@ export default function App() {
         if (!active) return;
         setDemoMode(Boolean(health.demoMode));
         setCredentials(health.credentials || null);
+        setSnapshots(health.snapshots || null);
         if (health.learningCenterLlm) {
           setLearningStatus(health.learningCenterLlm);
         } else {
@@ -278,6 +307,8 @@ export default function App() {
           fetchRecentEvents().catch(() => ({ events: [] })),
           loadResources({ regions: initialRegions, creds: health.credentials || null }),
           loadCosts({ forceRefresh: false, creds: health.credentials || null }),
+          loadBilling({ forceRefresh: false }),
+          loadDeployments({ regions: initialRegions }),
           loadInsights({ regions: initialRegions }),
           loadProducts({ regions: initialRegions }),
         ]);
@@ -373,6 +404,7 @@ export default function App() {
       const result = await setAppMode(targetDemoMode);
       setDemoMode(Boolean(result.demoMode));
       setCredentials(result.credentials);
+      setSnapshots(result.snapshots || null);
       setAccountFilter('all');
       setProductFilter('all');
       setBanner({
@@ -384,6 +416,8 @@ export default function App() {
       await Promise.all([
         loadResources({ regions: selectedRegions, notify: true }),
         loadCosts({ forceRefresh: false }),
+        loadBilling({ forceRefresh: false }),
+        loadDeployments({ regions: selectedRegions }),
         loadInsights({ regions: selectedRegions }),
         loadProducts({ regions: selectedRegions }),
       ]);
@@ -399,6 +433,7 @@ export default function App() {
     setRegionFilter('all');
     await Promise.all([
       loadResources({ regions: nextRegions, notify: true }),
+      loadDeployments({ regions: nextRegions }),
       loadInsights({ regions: nextRegions }),
       loadProducts({ regions: nextRegions }),
     ]);
@@ -497,6 +532,8 @@ export default function App() {
           Promise.all([
             loadResources({ regions: selectedRegions, notify: true }),
             loadCosts({ forceRefresh: false }),
+            loadBilling({ forceRefresh: false }),
+            loadDeployments({ regions: selectedRegions }),
             loadInsights({ regions: selectedRegions }),
             loadProducts({ regions: selectedRegions }),
           ])
@@ -514,6 +551,34 @@ export default function App() {
       />
 
       <main className="mx-auto max-w-[1520px] space-y-5 px-4 py-4 sm:px-6">
+        {demoMode && (
+          <div
+            role="status"
+            data-testid="demo-banner"
+            className="flex flex-wrap items-start gap-2.5 rounded-xl border border-[#E8A838]/40 bg-[#E8A838]/10 px-4 py-3 text-xs leading-relaxed text-amber-100"
+          >
+            <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-[#E8A838]" />
+            <div>
+              <span className="font-semibold text-white">Demo mode: showing your last live numbers, not simulated ones.</span>{' '}
+              {[
+                ['AWS costs', costs?.fromSnapshot ? costs.snapshotAt : null],
+                ['AWS inventory', snapshots?.inventory],
+                ['Company services', snapshots?.vendors],
+              ]
+                .map(([label, at]) => (at ? `${label} captured ${timeAgo(at)}` : `${label}: no live capture yet`))
+                .join(' · ')}
+              . Live data is saved every time Live AWS is on; switch to Live AWS to refresh it. Start, stop and retag are disabled while replaying.
+              {costs && !costs.fromSnapshot && (
+                <span className="mt-1 block text-amber-200">
+                  No live AWS costs have been captured yet, so the AWS numbers below are the built-in simulation. Switch to Live AWS once to capture real ones.
+                </span>
+              )}
+              {costs?.snapshotAt && (
+                <span className="ml-1 text-amber-200/70" title={istStamp(costs.snapshotAt)}>(AWS costs at {istStamp(costs.snapshotAt)})</span>
+              )}
+            </div>
+          </div>
+        )}
         {banner && (
           <div
             className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
@@ -608,7 +673,9 @@ export default function App() {
           </div>
         )}
 
-        {activeView === 'learning-center' ? (
+        {activeView === 'vendors' ? (
+          <VendorsPanel costs={costs} demoMode={demoMode} />
+        ) : activeView === 'learning-center' ? (
           <AwsLearningCenter
             initialStatus={learningStatus}
             onStatusChange={setLearningStatus}
@@ -617,8 +684,13 @@ export default function App() {
           <>
             <ProductPortfolioCards
               productSummary={productSummary}
+              costs={costs}
+              resources={scopedResources}
               selectedProduct={productFilter}
               onSelectProduct={setProductFilter}
+              onInspectResource={(resource) => setInspectedResource(resource)}
+              onOpenActionModal={(resource, action) => setModalState({ resource, action })}
+              onReassignProduct={handleReassignProduct}
             />
 
             <KpiCards
@@ -632,6 +704,7 @@ export default function App() {
               refreshingCosts={refreshingCosts}
               onForceRefreshCosts={() => {
                 loadCosts({ forceRefresh: true });
+                loadBilling({ forceRefresh: true });
                 loadInsights({ regions: selectedRegions });
                 loadProducts({ regions: selectedRegions });
               }}
@@ -639,6 +712,7 @@ export default function App() {
 
             <CostCharts
               costs={costs}
+              billing={billing}
               insights={insights}
               resources={scopedResources}
               productSummary={productSummary}
@@ -678,7 +752,7 @@ export default function App() {
               onReassignProduct={handleReassignProduct}
             />
 
-            <EventStream events={events} onClear={() => setEvents([])} />
+            <EventStream events={events} deployments={deployments} onClear={() => setEvents([])} />
           </>
         )}
       </main>
@@ -705,6 +779,8 @@ export default function App() {
           Promise.all([
             loadResources({ regions: selectedRegions, notify: true }),
             loadCosts({ forceRefresh: false }),
+            loadBilling({ forceRefresh: false }),
+            loadDeployments({ regions: selectedRegions }),
             loadInsights({ regions: selectedRegions }),
             loadProducts({ regions: selectedRegions }),
           ])

@@ -1,0 +1,22 @@
+{
+  "_note": "FOR FOUNDER REVIEW. Pay-as-you-go rates in INR, excluding GST, read from docs.sarvam.ai/api/getting-started/pricing on 26-Nov-2026. The page shows no effective date. Pro/Growth/Business rates differ and are NOT here. VERIFY against the Sarvam dashboard before relying on cost figures.",
+  "source": "https://docs.sarvam.ai/api/getting-started/pricing.md",
+  "checked": "2026-11-26",
+  "currency": "INR",
+  "excludesGst": true,
+  "plan": "payg",
+  "rates": {
+    "stt": { "unit": "minute", "inr": 0.49 },
+    "stt_diarized": { "unit": "minute", "inr": 0.59 },
+    "tts_bulbul_v4_flash": { "unit": "1000_chars", "inr": 2.0 },
+    "tts_bulbul_v3": { "unit": "1000_chars", "inr": 3.0 },
+    "translate": { "unit": "1000_chars", "inr": 2.0 },
+    "llm_sarvam_105b": {
+      "unit": "1m_tokens",
+      "input_inr": 10,
+      "cached_input_inr": 0.25,
+      "output_inr": 25,
+      "note": "Introductory price through end of 2026 per the docs page (end date VERIFY)."
+    }
+  }
+}

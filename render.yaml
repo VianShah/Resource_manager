@@ -1,0 +1,62 @@
+# Render blueprint for CloudPulse. Secrets are NOT stored here: every `sync: false` value is typed
+# into the Render dashboard (Environment tab). See HOSTING.md.
+services:
+  - type: web
+    name: predixion-cloudpulse
+    runtime: node
+    region: singapore            # closest Render region to Mumbai (VERIFY availability)
+    plan: free                   # FOR FOUNDER REVIEW: free sleeps when idle; a paid plan keeps it always on
+    buildCommand: npm install && npm --prefix backend install && npm --prefix frontend install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production        # hosted mode: login required, start/stop/retag OFF by default
+      - key: NODE_VERSION
+        value: "22"
+      - key: DEMO_MODE
+        value: "true"            # set to "false" once the read-only AWS keys below are added
+      - key: AWS_REGION
+        value: ap-south-1
+      - key: AWS_REGIONS
+        value: ap-south-1
+      - key: COST_EXCLUDE_CREDITS
+        value: "true"
+      - key: USD_INR
+        value: "88"
+      - key: CLOUDPULSE_USER
+        value: admin
+      - key: CLOUDPULSE_PASSWORD
+        sync: false
+      - key: VENDOR_INGEST_TOKEN
+        sync: false
+      - key: AWS_ACCESS_KEY_ID          # IAM user with iam-policy-readonly.json (SSO does not work on a server)
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: VOBIZ_AUTH_ID
+        sync: false
+      - key: VOBIZ_AUTH_TOKEN
+        sync: false
+      - key: SARVAM_APPS_API_KEY
+        sync: false
+      - key: SARVAM_ORG_ID
+        sync: false
+      - key: SARVAM_WORKSPACE_ID
+        sync: false
+      - key: SARVAM_APP_IDS
+        sync: false
+      - key: SARVAM_VOICE_PLAN
+        value: billed_average
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+      - key: LIVEKIT_URL
+        sync: false
+      - key: SUPABASE_ACCESS_TOKEN
+        sync: false
+      - key: SUPABASE_PROJECT_REFS
+        sync: false

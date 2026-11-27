@@ -1,3 +1,4 @@
+import './_env.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -223,6 +224,18 @@ test('API endpoints support resource discovery, EC2 SSE transitions, mode guard,
     assert.equal(askRes.status, 200);
     const askBody = await askRes.json();
     assert.match(askBody.answer, /Used till date/);
+
+    // 7. Billing & Credits + Deployments endpoints
+    const billingRes = await fetch(`${baseUrl}/api/billing`);
+    assert.equal(billingRes.status, 200);
+    const billing = await billingRes.json();
+    assert.ok(Array.isArray(billing.months) && billing.months.length >= 3);
+    assert.ok(typeof billing.totalCreditsApplied === 'number' && billing.totalCreditsApplied > 0);
+
+    const depRes = await fetch(`${baseUrl}/api/deployments`);
+    assert.equal(depRes.status, 200);
+    const depBody = await depRes.json();
+    assert.ok(Array.isArray(depBody.deployments) && depBody.deployments.length >= 1);
   } finally {
     sseEmitter.stopHeartbeat();
     server.close();

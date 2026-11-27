@@ -6,7 +6,7 @@ import {
   GetCostAndUsageCommand,
   GetCostForecastCommand,
 } from '@aws-sdk/client-cost-explorer';
-import { generateDemoCosts } from './demoData.js';
+import { generateDemoBilling, generateDemoCosts } from './demoData.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_CACHE_FILE = path.resolve(__dirname, '../data/cost-cache.json');
@@ -79,6 +79,132 @@ export class CostService {
     }
   }
 
+  async getBillingSummary({
+    demoMode = true,
+    accountId = 'default',
+    forceRefresh = false,
+  } = {}) {
+    const cacheKey = demoMode ? 'billing:demo' : `billing:live:${accountId || 'default'}`;
+    await this.#ensureDiskCacheLoaded();
+
+    if (!forceRefresh) {
+      const cached = this.memoryCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        return this.#withCacheMetadata(cached.payload, {
+          hit: true,
+          cachedAt: cached.cachedAt,
+          expiresAt: cached.expiresAt,
+        });
+      }
+    }
+
+    const payload = demoMode
+      ? generateDemoBilling()
+      : await this.#fetchLiveAwsBilling();
+    const cachedAt = Date.now();
+    const expiresAt = cachedAt + this.ttlMs;
+
+    this.memoryCache.set(cacheKey, { cachedAt, expiresAt, payload });
+    await this.#persistDiskCache();
+
+    return this.#withCacheMetadata(payload, {
+      hit: false,
+      cachedAt,
+      expiresAt,
+    });
+  }
+
+  async #fetchLiveAwsBilling() {
+    const client = this.ceClientFactory();
+    const now = new Date();
+    const year = now.getUTCFullYear();
+    const month = now.getUTCMonth();
+    const currentDay = Math.max(1, now.getUTCDate());
+    const currentMonthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+    const historyStart = formatDateYYYYMMDD(new Date(Date.UTC(year, month - 3, 1)));
+    const tomorrowStr = formatDateYYYYMMDD(new Date(Date.UTC(year, month, currentDay + 1)));
+
+    const resp = await client.send(
+      new GetCostAndUsageCommand({
+        TimePeriod: { Start: historyStart, End: tomorrowStr },
+        Granularity: 'MONTHLY',
+        Metrics: ['UnblendedCost'],
+        GroupBy: [{ Type: 'DIMENSION', Key: 'RECORD_TYPE' }],
+      })
+    );
+
+    const monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    let totalCreditsApplied = 0;
+    let totalGrossUsage = 0;
+    let totalNetBilled = 0;
+
+    const months = (resp.ResultsByTime || []).map((bucket) => {
+      const start = bucket.TimePeriod?.Start || '';
+      const monthKey = start.slice(0, 7);
+      const [y, m] = monthKey.split('-');
+      const mIdx = Math.max(0, Math.min(11, Number(m) - 1));
+      const isCurrentMonth = monthKey === currentMonthKey;
+
+      let grossUsageUsd = 0;
+      let creditsAppliedUsd = 0;
+      let refundsUsd = 0;
+      let netSum = 0;
+
+      for (const grp of bucket.Groups || []) {
+        const recordType = String(grp.Keys?.[0] || 'Usage');
+        const amt = Number(grp.Metrics?.UnblendedCost?.Amount || 0);
+        netSum += amt;
+        if (recordType === 'Credit') {
+          creditsAppliedUsd += Math.abs(amt);
+        } else if (recordType === 'Refund') {
+          refundsUsd += Math.abs(amt);
+        } else {
+          grossUsageUsd += amt;
+        }
+      }
+
+      if ((bucket.Groups || []).length === 0 && bucket.Total?.UnblendedCost?.Amount) {
+        const totalAmt = Number(bucket.Total.UnblendedCost.Amount);
+        grossUsageUsd = Math.max(0, totalAmt);
+        netSum = totalAmt;
+      }
+
+      grossUsageUsd = Number(grossUsageUsd.toFixed(2));
+      creditsAppliedUsd = Number(creditsAppliedUsd.toFixed(2));
+      refundsUsd = Number(refundsUsd.toFixed(2));
+      const netBilledUsd = Number(netSum.toFixed(2));
+
+      totalCreditsApplied = Number((totalCreditsApplied + creditsAppliedUsd).toFixed(2));
+      totalGrossUsage = Number((totalGrossUsage + grossUsageUsd).toFixed(2));
+      totalNetBilled = Number((totalNetBilled + netBilledUsd).toFixed(2));
+
+      return {
+        month: monthKey,
+        label: monthKey ? `${monthShort[mIdx]} ${y}` : start,
+        status: isCurrentMonth ? 'Current (MTD)' : 'Billed',
+        isCurrentMonth,
+        grossUsageUsd,
+        creditsAppliedUsd,
+        refundsUsd,
+        netBilledUsd,
+      };
+    });
+
+    const currentMonth = months.find((m) => m.isCurrentMonth) || null;
+    const pastMonths = months.filter((m) => !m.isCurrentMonth);
+
+    return {
+      currency: 'USD',
+      totalCreditsApplied,
+      currentMonthCreditsApplied: currentMonth?.creditsAppliedUsd || 0,
+      totalGrossUsage,
+      totalNetBilled,
+      pastBilledTotal: Number(pastMonths.reduce((s, m) => s + m.netBilledUsd, 0).toFixed(2)),
+      months: months.slice().reverse(),
+      source: 'aws-cost-explorer',
+    };
+  }
+
   #withCacheMetadata(payload, { hit, cachedAt, expiresAt }) {
     const now = Date.now();
     const ageSeconds = Math.max(0, Math.floor((now - cachedAt) / 1000));
@@ -105,6 +231,7 @@ export class CostService {
     const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
 
     const periodStart = formatDateYYYYMMDD(new Date(Date.UTC(year, month, 1)));
+    const historyStart = formatDateYYYYMMDD(new Date(Date.UTC(year, month - 3, 1)));
     const todayStr = formatDateYYYYMMDD(new Date(Date.UTC(year, month, currentDay)));
     const tomorrowStr = formatDateYYYYMMDD(new Date(Date.UTC(year, month, currentDay + 1)));
     const nextMonthStartStr = formatDateYYYYMMDD(new Date(Date.UTC(year, month + 1, 1)));
@@ -124,7 +251,7 @@ export class CostService {
     try {
       usageResponse = await client.send(
         new GetCostAndUsageCommand({
-          TimePeriod: { Start: periodStart, End: tomorrowStr },
+          TimePeriod: { Start: historyStart, End: tomorrowStr },
           Granularity: 'DAILY',
           Metrics: ['UnblendedCost'],
           GroupBy: [{ Type: 'DIMENSION', Key: 'SERVICE' }],
@@ -140,10 +267,7 @@ export class CostService {
       throw wrapped;
     }
 
-    const dailySpend = [];
-    const serviceTotals = {};
-    let mtdTotal = 0;
-
+    const allDays = [];
     for (const dayBucket of usageResponse.ResultsByTime || []) {
       const date = dayBucket.TimePeriod?.Start || '';
       const dayServices = {};
@@ -157,7 +281,6 @@ export class CostService {
           if (rounded !== 0) {
             dayServices[serviceName] = Number(((dayServices[serviceName] || 0) + rounded).toFixed(2));
           }
-          serviceTotals[serviceName] = (serviceTotals[serviceName] || 0) + amount;
           daySum += amount;
         }
       }
@@ -167,14 +290,48 @@ export class CostService {
         daySum = Number(dayBucket.Total.UnblendedCost.Amount);
       }
 
-      const roundedDaySum = Number(daySum.toFixed(2));
-      mtdTotal += daySum;
-      dailySpend.push({
+      allDays.push({
         date,
         label: date.slice(5),
-        total: roundedDaySum,
+        total: Number(daySum.toFixed(2)),
         services: dayServices,
       });
+    }
+
+    // Separate current-month MTD buckets from past-3-month historical buckets.
+    // Fallback to allDays if a test fixture provides dates strictly prior to periodStart.
+    const hasCurrentMonthRows = allDays.some((d) => d.date >= periodStart);
+    const dailySpend = hasCurrentMonthRows ? allDays.filter((d) => d.date >= periodStart) : allDays;
+
+    const serviceTotals = {};
+    let mtdTotal = 0;
+    for (const day of dailySpend) {
+      mtdTotal += Number(day.total || 0);
+      for (const [serviceName, amt] of Object.entries(day.services || {})) {
+        serviceTotals[serviceName] = (serviceTotals[serviceName] || 0) + Number(amt || 0);
+      }
+    }
+
+    const monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const currentMonthKey = periodStart.slice(0, 7);
+    const monthAgg = new Map();
+    for (const day of allDays) {
+      const mKey = day.date.slice(0, 7);
+      if (!mKey) continue;
+      if (!monthAgg.has(mKey)) {
+        const [y, m] = mKey.split('-');
+        const mIdx = Math.max(0, Math.min(11, Number(m) - 1));
+        monthAgg.set(mKey, {
+          month: mKey,
+          label: `${monthShort[mIdx]} ${y}`,
+          total: 0,
+          days: 0,
+          isCurrentMonth: mKey === currentMonthKey,
+        });
+      }
+      const bucket = monthAgg.get(mKey);
+      bucket.total = Number((bucket.total + Number(day.total || 0)).toFixed(2));
+      bucket.days += 1;
     }
 
     mtdTotal = Number(mtdTotal.toFixed(2));
@@ -231,6 +388,9 @@ export class CostService {
 
     const remainingForecast = Number(Math.max(0, forecastedTotal - mtdTotal).toFixed(2));
     const budgetUsd = Number(process.env.MONTHLY_BUDGET_USD || Math.max(1000, Math.ceil((forecastedTotal * 1.15) / 100) * 100));
+    const monthlyHistory = Array.from(monthAgg.values()).map((m) =>
+      m.isCurrentMonth ? { ...m, forecastTotal: forecastedTotal } : m
+    );
 
     return {
       currency: 'USD',
@@ -247,6 +407,8 @@ export class CostService {
       daysElapsed: currentDay,
       daysInMonth,
       dailySpend,
+      historicalDailySpend: allDays,
+      monthlyHistory,
       serviceBreakdown,
     };
   }

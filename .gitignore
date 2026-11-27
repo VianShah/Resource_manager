@@ -7,3 +7,6 @@ prompts.md
 backend/data/*.json
 *.log
 .DS_Store
+
+# Saved live snapshots that demo mode replays
+backend/data/snapshots/

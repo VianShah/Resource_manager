@@ -449,9 +449,17 @@ function createInitialDemoResources() {
   };
 }
 
+const MONTH_SHORT_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatMonthLabel(yyyyMm) {
+  const [y, m] = yyyyMm.split('-');
+  const idx = Math.max(0, Math.min(11, Number(m) - 1));
+  return `${MONTH_SHORT_NAMES[idx]} ${y}`;
+}
+
 /**
- * Generates deterministic, calendar-accurate Month-to-Date daily spend by both
- * AWS Service AND Predixion AI Product (LeadX, Kollect, Voiz, Extras).
+ * Generates deterministic, calendar-accurate spend across the past 3 months + MTD
+ * and current-month summaries by both AWS Service and Predixion AI Product.
  */
 export function generateDemoCosts(now = new Date()) {
   const year = now.getUTCFullYear();
@@ -477,51 +485,62 @@ export function generateDemoCosts(now = new Date()) {
     Extras: 0.12,
   };
 
+  const historyStart = new Date(Date.UTC(year, month - 3, 1));
+  const todayDate = new Date(Date.UTC(year, month, currentDay));
+  const totalSpanDays = Math.max(1, Math.round((todayDate - historyStart) / 86_400_000) + 1);
+
+  const historicalDailySpend = [];
+  const historicalDailyProductSpend = [];
   const dailySpend = [];
   const dailyProductSpend = [];
+  const monthlyBuckets = new Map();
+
   const serviceTotals = Object.fromEntries(Object.keys(serviceWeights).map((s) => [s, 0]));
   const productTotals = { LeadX: 0, Kollect: 0, Voiz: 0, Extras: 0 };
   let mtdTotal = 0;
 
-  for (let day = 1; day <= currentDay; day++) {
-    const dateObj = new Date(Date.UTC(year, month, day));
+  for (let offset = 0; offset < totalSpanDays; offset++) {
+    const dateObj = new Date(historyStart.getTime() + offset * 86_400_000);
     const dateStr = dateObj.toISOString().slice(0, 10);
+    const monthKey = dateStr.slice(0, 7);
+    const isCurrentMonth = dateObj.getUTCFullYear() === year && dateObj.getUTCMonth() === month;
+    const day = dateObj.getUTCDate();
     const weekday = dateObj.getUTCDay();
     const isWeekend = weekday === 0 || weekday === 6;
 
+    // Gentle upward growth curve from 3 months ago (~0.84x) to current month (~1.0x)
+    const monthsAgo = (year - dateObj.getUTCFullYear()) * 12 + (month - dateObj.getUTCMonth());
+    const trendFactor = Math.max(0.78, 1 - monthsAgo * 0.055);
     const weekendFactor = isWeekend ? 0.81 : 1.04;
-    const waveFactor = 0.92 + ((day * 7) % 11) * 0.018;
+    const waveFactor = 0.92 + ((day * 7 + monthsAgo * 3) % 11) * 0.018;
+
     const dayServices = {};
     let daySum = 0;
 
     for (const [serviceName, baseCost] of Object.entries(serviceWeights)) {
-      const jitter = 0.94 + ((day * 13 + serviceName.length * 5) % 9) * 0.015;
-      const cost = Number((baseCost * weekendFactor * waveFactor * jitter).toFixed(2));
+      const jitter = 0.94 + ((day * 13 + serviceName.length * 5 + monthsAgo * 7) % 9) * 0.015;
+      const cost = Number((baseCost * trendFactor * weekendFactor * waveFactor * jitter).toFixed(2));
       dayServices[serviceName] = cost;
-      serviceTotals[serviceName] = Number((serviceTotals[serviceName] + cost).toFixed(2));
+      if (isCurrentMonth) {
+        serviceTotals[serviceName] = Number((serviceTotals[serviceName] + cost).toFixed(2));
+      }
       daySum += cost;
     }
 
     daySum = Number(daySum.toFixed(2));
-    mtdTotal = Number((mtdTotal + daySum).toFixed(2));
-    dailySpend.push({
-      date: dateStr,
-      label: dateStr.slice(5),
-      total: daySum,
-      services: dayServices,
-    });
 
     const leadxDay = Number((daySum * (productShares.LeadX + ((day % 3) - 1) * 0.012)).toFixed(2));
     const voizDay = Number((daySum * (productShares.Voiz + ((day % 4) - 1.5) * 0.01)).toFixed(2));
     const kollectDay = Number((daySum * productShares.Kollect).toFixed(2));
     const extrasDay = Number(Math.max(0, daySum - leadxDay - voizDay - kollectDay).toFixed(2));
 
-    productTotals.LeadX = Number((productTotals.LeadX + leadxDay).toFixed(2));
-    productTotals.Voiz = Number((productTotals.Voiz + voizDay).toFixed(2));
-    productTotals.Kollect = Number((productTotals.Kollect + kollectDay).toFixed(2));
-    productTotals.Extras = Number((productTotals.Extras + extrasDay).toFixed(2));
-
-    dailyProductSpend.push({
+    const dayEntry = {
+      date: dateStr,
+      label: dateStr.slice(5),
+      total: daySum,
+      services: dayServices,
+    };
+    const dayProdEntry = {
       date: dateStr,
       label: dateStr.slice(5),
       total: daySum,
@@ -529,7 +548,41 @@ export function generateDemoCosts(now = new Date()) {
       Kollect: kollectDay,
       Voiz: voizDay,
       Extras: extrasDay,
-    });
+    };
+
+    historicalDailySpend.push(dayEntry);
+    historicalDailyProductSpend.push(dayProdEntry);
+
+    if (!monthlyBuckets.has(monthKey)) {
+      monthlyBuckets.set(monthKey, {
+        month: monthKey,
+        label: formatMonthLabel(monthKey),
+        total: 0,
+        days: 0,
+        isCurrentMonth,
+        LeadX: 0,
+        Voiz: 0,
+        Kollect: 0,
+        Extras: 0,
+      });
+    }
+    const mb = monthlyBuckets.get(monthKey);
+    mb.total = Number((mb.total + daySum).toFixed(2));
+    mb.days += 1;
+    mb.LeadX = Number((mb.LeadX + leadxDay).toFixed(2));
+    mb.Voiz = Number((mb.Voiz + voizDay).toFixed(2));
+    mb.Kollect = Number((mb.Kollect + kollectDay).toFixed(2));
+    mb.Extras = Number((mb.Extras + extrasDay).toFixed(2));
+
+    if (isCurrentMonth) {
+      mtdTotal = Number((mtdTotal + daySum).toFixed(2));
+      dailySpend.push(dayEntry);
+      dailyProductSpend.push(dayProdEntry);
+      productTotals.LeadX = Number((productTotals.LeadX + leadxDay).toFixed(2));
+      productTotals.Voiz = Number((productTotals.Voiz + voizDay).toFixed(2));
+      productTotals.Kollect = Number((productTotals.Kollect + kollectDay).toFixed(2));
+      productTotals.Extras = Number((productTotals.Extras + extrasDay).toFixed(2));
+    }
   }
 
   const dailyAverage = Number((mtdTotal / currentDay).toFixed(2));
@@ -552,6 +605,10 @@ export function generateDemoCosts(now = new Date()) {
     sharePercent: mtdTotal > 0 ? Number(((cost / mtdTotal) * 100).toFixed(1)) : 0,
   }));
 
+  const monthlyHistory = Array.from(monthlyBuckets.values()).map((m) =>
+    m.isCurrentMonth ? { ...m, forecastTotal: forecastedTotal } : m
+  );
+
   const periodStart = `${year}-${String(month + 1).padStart(2, '0')}-01`;
   const periodEnd = new Date(Date.UTC(year, month, currentDay + 1)).toISOString().slice(0, 10);
 
@@ -572,9 +629,58 @@ export function generateDemoCosts(now = new Date()) {
     daysElapsed: currentDay,
     daysInMonth,
     dailySpend,
+    historicalDailySpend,
+    monthlyHistory,
     dailyProductSpend,
+    historicalDailyProductSpend,
     serviceBreakdown,
     productBreakdown,
+  };
+}
+
+export function generateDemoBilling(now = new Date()) {
+  const costs = generateDemoCosts(now);
+  const monthlyHistory = costs.monthlyHistory || [];
+  let totalCreditsApplied = 0;
+  let totalGrossUsage = 0;
+  let totalNetBilled = 0;
+
+  const months = monthlyHistory.map((m, idx) => {
+    const grossUsageUsd = Number(m.total || 0);
+    // Simulate realistic startup AWS Activate / promotional credits offsetting part of monthly bills
+    const creditCap = m.isCurrentMonth ? 650 : 1200 + idx * 100;
+    const creditsAppliedUsd = Number(Math.min(grossUsageUsd, creditCap).toFixed(2));
+    const refundsUsd = 0;
+    const netBilledUsd = Number(Math.max(0, grossUsageUsd - creditsAppliedUsd - refundsUsd).toFixed(2));
+
+    totalCreditsApplied = Number((totalCreditsApplied + creditsAppliedUsd).toFixed(2));
+    totalGrossUsage = Number((totalGrossUsage + grossUsageUsd).toFixed(2));
+    totalNetBilled = Number((totalNetBilled + netBilledUsd).toFixed(2));
+
+    return {
+      month: m.month,
+      label: m.label,
+      status: m.isCurrentMonth ? 'Current (MTD)' : 'Billed',
+      isCurrentMonth: Boolean(m.isCurrentMonth),
+      grossUsageUsd,
+      creditsAppliedUsd,
+      refundsUsd,
+      netBilledUsd,
+    };
+  });
+
+  const currentMonth = months.find((m) => m.isCurrentMonth) || months[months.length - 1] || null;
+  const pastMonths = months.filter((m) => !m.isCurrentMonth);
+
+  return {
+    currency: 'USD',
+    totalCreditsApplied,
+    currentMonthCreditsApplied: currentMonth?.creditsAppliedUsd || 0,
+    totalGrossUsage,
+    totalNetBilled,
+    pastBilledTotal: Number(pastMonths.reduce((s, m) => s + m.netBilledUsd, 0).toFixed(2)),
+    months: months.slice().reverse(),
+    source: 'demo-simulation',
   };
 }
 
