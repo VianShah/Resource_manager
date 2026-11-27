@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -41,68 +41,7 @@ import AwsLearningCenter from './components/AwsLearningCenter.jsx';
 import ProductPortfolioCards from './components/ProductPortfolioCards.jsx';
 import VendorsPanel from './components/VendorsPanel.jsx';
 import { timeAgo, istStamp } from './utils/timeAgo.js';
-
-const SSO_ERROR_RE =
-  /token is expired|sso session|expiredtoken|invalidclienttokenid|credentialsprovidererror|unable to load credentials|could not load credentials/i;
-
-function getSsoLoginCommand(credentials) {
-  const source = String(credentials?.source || '');
-  const match =
-    source.match(/AWS_PROFILE=([A-Za-z0-9._-]+)/i) ||
-    source.match(/profile[:\s(]+([A-Za-z0-9._-]+-\d{12})/i) ||
-    source.match(/\(([^)]+)\)/);
-  const profile = match?.[1]?.trim();
-  if (profile && !/default chain|sdk|environment/i.test(profile)) {
-    return `aws sso login --profile ${profile}`;
-  }
-  return 'aws sso login';
-}
-
-function buildAwsErrorBanner(errors, credentials) {
-  const normalized = (errors || []).filter((e) => e && e.message);
-  if (normalized.length === 0) return null;
-
-  const ssoErrors = normalized.filter((e) => SSO_ERROR_RE.test(String(e.message)));
-  const otherErrors = normalized.filter((e) => !SSO_ERROR_RE.test(String(e.message)));
-
-  if (ssoErrors.length > 0) {
-    const affectedServices = Array.from(
-      new Set(ssoErrors.map((e) => String(e.service || 'AWS').toUpperCase()))
-    );
-    const cliCommand = getSsoLoginCommand(credentials);
-    const extraNote =
-      otherErrors.length > 0
-        ? ` Additional warnings: ${otherErrors
-            .slice(0, 2)
-            .map((e) => `${String(e.service || '').toUpperCase()}: ${e.message}`)
-            .join(' · ')}`
-        : '';
-    return {
-      type: 'warning',
-      ssoExpired: true,
-      services: affectedServices,
-      cliCommand,
-      title: 'AWS SSO Session Expired',
-      message: `Your local AWS SSO token has expired for ${affectedServices.join(', ')}. Refresh your session in a terminal and click Retry, or switch to Demo Mode to explore CloudPulse right away.${extraNote}`,
-    };
-  }
-
-  const deduped = [];
-  const seenMsg = new Set();
-  for (const e of otherErrors) {
-    const key = `${e.service || ''}:${e.message}`;
-    if (!seenMsg.has(key)) {
-      seenMsg.add(key);
-      deduped.push(`${String(e.service || 'AWS').toUpperCase()}: ${e.message}`);
-    }
-  }
-  return {
-    type: 'warning',
-    message: `Partial discovery warning (${deduped.length}): ${deduped.slice(0, 3).join(' · ')}${
-      deduped.length > 3 ? ` (+${deduped.length - 3} more)` : ''
-    }`,
-  };
-}
+import { SSO_ERROR_RE, buildAwsErrorBanner, describeAwsError } from './utils/awsErrors.js';
 
 export default function App() {
   const [activeView, setActiveView] = useState('command-center');
@@ -112,6 +51,10 @@ export default function App() {
   const [demoMode, setDemoMode] = useState(true);
   const [credentials, setCredentials] = useState(null);
   const [snapshots, setSnapshots] = useState(null); // when each kind of live data was last captured (demo mode replays these)
+  // Hosted (Render) vs a developer laptop: decides whether AWS problems are explained as "add keys in Render" or "run aws sso login".
+  const hostedRef = useRef(false);
+  const [hosted, setHosted] = useState(false);
+  const [awsCostError, setAwsCostError] = useState(null);
   const [availableRegions, setAvailableRegions] = useState([
     'ap-south-1',
     'us-east-1',
@@ -229,14 +172,14 @@ export default function App() {
           setProductSummary((prev) => prev || data.productSummary);
         }
         if (data.meta?.errors?.length > 0) {
-          setBanner(buildAwsErrorBanner(data.meta.errors, creds));
+          setBanner(buildAwsErrorBanner(data.meta.errors, creds, { hosted: hostedRef.current }));
         } else {
-          setBanner((prev) => (prev?.ssoExpired ? null : prev));
+          setBanner((prev) => (prev?.ssoExpired || prev?.hostedAws ? null : prev));
         }
       } catch (err) {
         setBanner(
           SSO_ERROR_RE.test(String(err.message))
-            ? buildAwsErrorBanner([{ service: 'AWS', message: err.message }], creds)
+            ? buildAwsErrorBanner([{ service: 'AWS', message: err.message }], creds, { hosted: hostedRef.current })
             : { type: 'error', message: err.message }
         );
       } finally {
@@ -255,8 +198,12 @@ export default function App() {
           excludeCredits: nextExcludeCredits,
         });
         setCosts(data);
+        setAwsCostError(null);
       } catch (err) {
-        if (SSO_ERROR_RE.test(String(err.message))) {
+        setAwsCostError(describeAwsError(err.message, { hosted: hostedRef.current }));
+        if (SSO_ERROR_RE.test(String(err.message)) && hostedRef.current) {
+          setBanner(buildAwsErrorBanner([{ service: 'Cost Explorer', message: err.message }], creds, { hosted: true }));
+        } else if (SSO_ERROR_RE.test(String(err.message))) {
           setBanner((prev) => {
             if (prev?.ssoExpired) {
               const services = Array.from(new Set([...(prev.services || []), 'Cost Explorer']));
@@ -288,6 +235,8 @@ export default function App() {
         const health = await fetchHealth();
         if (!active) return;
         setDemoMode(Boolean(health.demoMode));
+        hostedRef.current = Boolean(health.hosted); // set before the data loads below so their errors are explained correctly
+        setHosted(Boolean(health.hosted));
         setCredentials(health.credentials || null);
         setSnapshots(health.snapshots || null);
         if (health.learningCenterLlm) {
@@ -674,7 +623,7 @@ export default function App() {
         )}
 
         {activeView === 'vendors' ? (
-          <VendorsPanel costs={costs} demoMode={demoMode} />
+          <VendorsPanel costs={costs} demoMode={demoMode} awsError={awsCostError} hosted={hosted} />
         ) : activeView === 'learning-center' ? (
           <AwsLearningCenter
             initialStatus={learningStatus}

@@ -98,7 +98,7 @@ function VendorCard({ vendor }) {
           )}
         </div>
         <div className="text-[11px] text-zinc-400">
-          {vendor.spendInr === null ? 'No spend figure yet this month' : 'this month, excluding GST unless stated'}
+          {vendor.spendInr == null ? 'No spend figure yet this month' : 'this month, excluding GST unless stated'}
         </div>
       </div>
 
@@ -176,7 +176,7 @@ function VendorCard({ vendor }) {
   );
 }
 
-export default function VendorsPanel({ costs, demoMode }) {
+export default function VendorsPanel({ costs, demoMode, awsError = null }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -216,7 +216,11 @@ export default function VendorsPanel({ costs, demoMode }) {
 
   // AWS shown as a card like the others (it comes from CloudPulse's own Cost Explorer data).
   const awsCard = useMemo(() => {
-    if (awsInr === null) return { id: 'aws', name: 'AWS', category: 'Cloud infrastructure', mode: 'api', status: 'not_configured', setup: 'Waiting for AWS cost data.', usage: [], notes: [], unverified: [] };
+    if (awsInr === null) {
+      const base = { id: 'aws', name: 'AWS', category: 'Cloud infrastructure', mode: 'api', usage: [], notes: [], unverified: [] };
+      // Show the real reason (already worded for a server or a laptop by describeAwsError), not a generic "waiting".
+      return awsError ? { ...base, status: 'error', error: awsError } : { ...base, status: 'not_configured', setup: 'Waiting for AWS cost data.' };
+    }
     const forecast = Number(costs.forecastedTotal);
     return {
       id: 'aws', name: 'AWS', category: 'Cloud infrastructure', mode: 'api', status: 'ok',
@@ -237,7 +241,7 @@ export default function VendorsPanel({ costs, demoMode }) {
       ],
       freshness: 'AWS Cost Explorer, cached up to 1 hour',
     };
-  }, [costs, awsInr, awsNetInr, usdInr, demoMode]);
+  }, [costs, awsInr, awsNetInr, usdInr, demoMode, awsError]);
 
   const vendorById = useMemo(() => Object.fromEntries((data?.vendors || []).map((v) => [v.id, v])), [data]);
   const shownVendors = useMemo(() => [...Object.values(vendorById).filter((v) => !HIDDEN.has(v.id)), awsCard], [vendorById, awsCard]);

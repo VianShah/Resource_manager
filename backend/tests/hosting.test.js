@@ -107,3 +107,14 @@ test('a hosted deployment refuses to start without a password', () => {
   assert.doesNotThrow(() => assertSafeToExpose({ NODE_ENV: 'production', CLOUDPULSE_PASSWORD: 'x' }));
   assert.doesNotThrow(() => assertSafeToExpose({}));
 });
+
+test('health tells the UI whether this is a hosted server, so AWS problems are explained correctly', async () => {
+  await withApp({ NODE_ENV: 'production', CLOUDPULSE_PASSWORD: 'pw-123456' }, async (base) => {
+    const r = await req(base, 'GET', '/api/health', { headers: { Authorization: basic('admin', 'pw-123456') } });
+    assert.equal(JSON.parse(r.text).hosted, true);
+  });
+  await withApp({ NODE_ENV: undefined, RENDER: undefined, CLOUDPULSE_PASSWORD: undefined }, async (base) => {
+    const r = await req(base, 'GET', '/api/health');
+    assert.equal(JSON.parse(r.text).hosted, false);
+  });
+});

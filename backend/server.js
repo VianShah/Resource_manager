@@ -264,6 +264,7 @@ export async function createApp({
       status: 'ok',
       app: 'CloudPulse',
       demoMode: state.demoMode,
+      hosted: isHosted(), // lets the UI explain AWS problems for a server (add keys in Render) vs a laptop (aws sso login)
       credentials,
       plugins: pluginRegistry.getPlugins(),
       defaultRegions: activeDefaultRegions,
