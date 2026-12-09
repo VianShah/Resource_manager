@@ -52,15 +52,15 @@ export default function AiInsightsPanel({
   }
 
   return (
-    <section id="ai-copilot" className="cp-card rounded-xl" aria-label="Optimization and FinOps Copilot">
+    <section id="ai-copilot" className="cp-card rounded-2xl" aria-label="Optimization and FinOps Copilot">
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="flex w-full flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-left transition hover:bg-zinc-900/40"
+        className="flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-3.5 text-left transition hover:bg-white/[0.02]"
       >
         <div className="flex items-center gap-3">
-          <h2 className="text-sm font-semibold text-zinc-100">
+          <h2 className="font-display text-sm font-semibold text-zinc-100">
             Optimization Recommendations &amp; FinOps Assistant
           </h2>
           <span className="font-mono text-xs text-zinc-400">

@@ -3,9 +3,12 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   FlaskConical,
   Info,
+  Layers,
   RefreshCw,
   Terminal,
   X,
@@ -40,13 +43,20 @@ import CommandPalette from './components/CommandPalette.jsx';
 import AwsLearningCenter from './components/AwsLearningCenter.jsx';
 import ProductPortfolioCards from './components/ProductPortfolioCards.jsx';
 import VendorsPanel from './components/VendorsPanel.jsx';
+import ClientBurnPanel from './components/ClientBurnPanel.jsx';
+import MonthSwitch from './components/MonthSwitch.jsx';
+import { monthChoices } from './utils/months.js';
 import { timeAgo, istStamp } from './utils/timeAgo.js';
 import { SSO_ERROR_RE, buildAwsErrorBanner, describeAwsError } from './utils/awsErrors.js';
 
 export default function App() {
   const [activeView, setActiveView] = useState('command-center');
+  const [homeFocus, setHomeFocus] = useState('all'); // 'all' | 'clients' | 'products' | 'aws'
+  const [demoDetailsOpen, setDemoDetailsOpen] = useState(false);
   const [learningStatus, setLearningStatus] = useState(null);
   const [productSummary, setProductSummary] = useState(null);
+  const [month, setMonth] = useState(() => monthChoices().current);
+  const [day, setDay] = useState(null); // YYYY-MM-DD (IST) when one day is picked
   const [productFilter, setProductFilter] = useState('all');
   const [demoMode, setDemoMode] = useState(true);
   const [credentials, setCredentials] = useState(null);
@@ -130,16 +140,31 @@ export default function App() {
   );
 
   const loadProducts = useCallback(
-    async ({ regions = selectedRegions, nextExcludeCredits = excludeCredits } = {}) => {
+    async ({ regions = selectedRegions, nextExcludeCredits = excludeCredits, targetMonth = month } = {}) => {
       try {
-        const data = await fetchProducts({ regions, excludeCredits: nextExcludeCredits });
+        const pastMonth = targetMonth && targetMonth !== monthChoices().current ? targetMonth : null;
+        const data = await fetchProducts({ regions, excludeCredits: nextExcludeCredits, month: pastMonth });
         setProductSummary(data);
       } catch {
         // Non-fatal if product summary is initializing
       }
     },
-    [selectedRegions, excludeCredits]
+    [selectedRegions, excludeCredits, month]
   );
+
+  function handleChangeDay(nextDay) {
+    setDay(nextDay || null);
+    if (nextDay && nextDay.slice(0, 7) !== month) {
+      setMonth(nextDay.slice(0, 7));
+      loadProducts({ regions: selectedRegions, nextExcludeCredits: excludeCredits, targetMonth: nextDay.slice(0, 7) });
+    }
+  }
+
+  function handleChangeMonth(nextMonth) {
+    setDay(null);
+    setMonth(nextMonth);
+    loadProducts({ regions: selectedRegions, nextExcludeCredits: excludeCredits, targetMonth: nextMonth });
+  }
 
   const loadBilling = useCallback(async ({ forceRefresh = false } = {}) => {
     try {
@@ -499,33 +524,56 @@ export default function App() {
         }}
       />
 
-      <main className="mx-auto max-w-[1520px] space-y-5 px-4 py-4 sm:px-6">
+      <main className="mx-auto max-w-[1520px] space-y-6 px-4 py-5 sm:px-6">
         {demoMode && (
           <div
             role="status"
             data-testid="demo-banner"
-            className="flex flex-wrap items-start gap-2.5 rounded-xl border border-[#E8A838]/40 bg-[#E8A838]/10 px-4 py-3 text-xs leading-relaxed text-amber-100"
+            className="rounded-xl border border-[#E8A838]/30 bg-[#E8A838]/[0.06] px-3.5 py-2 text-xs text-amber-100"
           >
-            <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-[#E8A838]" />
-            <div>
-              <span className="font-semibold text-white">Demo mode: showing your last live numbers, not simulated ones.</span>{' '}
-              {[
-                ['AWS costs', costs?.fromSnapshot ? costs.snapshotAt : null],
-                ['AWS inventory', snapshots?.inventory],
-                ['Company services', snapshots?.vendors],
-              ]
-                .map(([label, at]) => (at ? `${label} captured ${timeAgo(at)}` : `${label}: no live capture yet`))
-                .join(' · ')}
-              . Live data is saved every time Live AWS is on; switch to Live AWS to refresh it. Start, stop and retag are disabled while replaying.
-              {costs && !costs.fromSnapshot && (
-                <span className="mt-1 block text-amber-200">
-                  No live AWS costs have been captured yet, so the AWS numbers below are the built-in simulation. Switch to Live AWS once to capture real ones.
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <FlaskConical className="h-3.5 w-3.5 shrink-0 text-[#E8A838]" />
+                <span className="font-medium text-amber-100">
+                  Demo replay
                 </span>
-              )}
-              {costs?.snapshotAt && (
-                <span className="ml-1 text-amber-200/70" title={istStamp(costs.snapshotAt)}>(AWS costs at {istStamp(costs.snapshotAt)})</span>
-              )}
+                <span className="hidden text-amber-200/70 sm:inline">·</span>
+                <span className="truncate text-[11px] text-amber-200/80">
+                  {costs?.fromSnapshot && costs?.snapshotAt
+                    ? `Last live AWS costs ${timeAgo(costs.snapshotAt)}`
+                    : costs && !costs.fromSnapshot
+                      ? 'Built-in AWS simulation (switch to Live AWS once to capture real data)'
+                      : 'Replaying saved live snapshots'}
+                  {snapshots?.vendors ? ` · Services ${timeAgo(snapshots.vendors)}` : ''}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDemoDetailsOpen((v) => !v)}
+                aria-expanded={demoDetailsOpen}
+                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-amber-200 transition hover:bg-[#E8A838]/15"
+              >
+                <span>{demoDetailsOpen ? 'Hide details' : 'Snapshot details'}</span>
+                {demoDetailsOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+              </button>
             </div>
+            {demoDetailsOpen && (
+              <div className="mt-2 border-t border-[#E8A838]/20 pt-2 text-[11px] leading-relaxed text-amber-100/85">
+                {[
+                  ['AWS costs', costs?.fromSnapshot ? costs.snapshotAt : null],
+                  ['AWS inventory', snapshots?.inventory],
+                  ['Company services', snapshots?.vendors],
+                ]
+                  .map(([label, at]) => (at ? `${label} captured ${timeAgo(at)}` : `${label}: no live capture yet`))
+                  .join(' · ')}
+                . Live data is saved every time Live AWS is on; switch to Live AWS to refresh it. Start, stop and retag are disabled while replaying.
+                {costs?.snapshotAt && (
+                  <span className="ml-1 text-amber-200/70" title={istStamp(costs.snapshotAt)}>
+                    (AWS costs at {istStamp(costs.snapshotAt)})
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         )}
         {banner && (
@@ -631,77 +679,145 @@ export default function App() {
           />
         ) : (
           <>
-            <ProductPortfolioCards
-              productSummary={productSummary}
-              costs={costs}
-              resources={scopedResources}
-              selectedProduct={productFilter}
-              onSelectProduct={setProductFilter}
-              onInspectResource={(resource) => setInspectedResource(resource)}
-              onOpenActionModal={(resource, action) => setModalState({ resource, action })}
-              onReassignProduct={handleReassignProduct}
-            />
+            {/* Home Screen Control Bar: Month Switch + Section Focus */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <MonthSwitch month={month} day={day} onChange={handleChangeMonth} onDay={handleChangeDay} />
 
-            <KpiCards
-              costs={costs}
-              resources={
-                productFilter === 'all'
-                  ? scopedResources
-                  : scopedResources.filter((r) => (r.product || 'Extras') === productFilter)
-              }
-              selectedRegions={selectedRegions}
-              refreshingCosts={refreshingCosts}
-              onForceRefreshCosts={() => {
-                loadCosts({ forceRefresh: true });
-                loadBilling({ forceRefresh: true });
-                loadInsights({ regions: selectedRegions });
-                loadProducts({ regions: selectedRegions });
-              }}
-            />
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="tablist"
+                  aria-label="Home section focus"
+                  className="cp-subcard inline-flex flex-wrap items-center gap-0.5 rounded-xl p-1 text-xs"
+                >
+                  {[
+                    { id: 'all', label: 'All Overview' },
+                    { id: 'clients', label: 'Clients' },
+                    { id: 'products', label: 'Products' },
+                    { id: 'aws', label: 'AWS & Fleet' },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={homeFocus === tab.id}
+                      onClick={() => setHomeFocus(tab.id)}
+                      className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                        homeFocus === tab.id
+                          ? 'bg-zinc-800 text-[#FF9900]'
+                          : 'text-zinc-400 hover:text-zinc-100'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
 
-            <CostCharts
-              costs={costs}
-              billing={billing}
-              insights={insights}
-              resources={scopedResources}
-              productSummary={productSummary}
-              selectedProduct={productFilter}
-              onSelectProduct={setProductFilter}
-              excludeCredits={excludeCredits}
-              onToggleExcludeCredits={handleToggleExcludeCredits}
-              activeServiceFilter={serviceFilter}
-              onSelectServiceFilter={setServiceFilter}
-            />
+                <button
+                  type="button"
+                  onClick={() => setActiveView('vendors')}
+                  className="cp-subcard inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-[#FF9900]/50 hover:text-[#FF9900]"
+                >
+                  <Layers className="h-3.5 w-3.5 text-[#FF9900]" aria-hidden="true" />
+                  <span>Individual Services</span>
+                </button>
+              </div>
+            </div>
 
-            <AiInsightsPanel
-              insights={insights}
-              resources={scopedResources}
-              selectedRegions={selectedRegions}
-              excludeCredits={excludeCredits}
-              onInspectResource={(resource) => setInspectedResource(resource)}
-            />
+            {(homeFocus === 'all' || homeFocus === 'clients') && (
+              <ClientBurnPanel demoMode={demoMode} month={month} date={day} />
+            )}
 
-            <ResourceTable
-              resources={scopedResources}
-              loading={loadingResources}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              productFilter={productFilter}
-              onProductFilterChange={setProductFilter}
-              serviceFilter={serviceFilter}
-              onServiceFilterChange={setServiceFilter}
-              statusFilter={statusFilter}
-              onStatusFilterChange={setStatusFilter}
-              regionFilter={regionFilter}
-              onRegionFilterChange={setRegionFilter}
-              quickFilter={quickFilter}
-              onQuickFilterChange={setQuickFilter}
-              onOpenActionModal={(resource, action) => setModalState({ resource, action })}
-              onInspectResource={(resource) => setInspectedResource(resource)}
-              onReassignProduct={handleReassignProduct}
-            />
+            {(homeFocus === 'all' || homeFocus === 'products') && (
+              <ProductPortfolioCards
+                month={month === monthChoices().current ? null : month}
+                productSummary={productSummary}
+                costs={costs}
+                resources={scopedResources}
+                selectedProduct={productFilter}
+                onSelectProduct={setProductFilter}
+                onInspectResource={(resource) => setInspectedResource(resource)}
+                onOpenActionModal={(resource, action) => setModalState({ resource, action })}
+                onReassignProduct={handleReassignProduct}
+              />
+            )}
 
-            <EventStream events={events} deployments={deployments} onClear={() => setEvents([])} />
+            {(homeFocus === 'all' || homeFocus === 'aws') && (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="flex items-baseline gap-2.5">
+                    <h2 className="font-display text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                      AWS Consumption &amp; Infrastructure
+                    </h2>
+                    <span className="text-xs text-zinc-400">
+                      {productFilter !== 'all'
+                        ? `Filtered to ${productFilter} resources & services`
+                        : 'Account-wide daily spend, active fleet, and resource controls'}
+                    </span>
+                  </div>
+                </div>
+
+                <KpiCards
+                  costs={costs}
+                  resources={
+                    productFilter === 'all'
+                      ? scopedResources
+                      : scopedResources.filter((r) => (r.product || 'Extras') === productFilter)
+                  }
+                  selectedRegions={selectedRegions}
+                  refreshingCosts={refreshingCosts}
+                  onForceRefreshCosts={() => {
+                    loadCosts({ forceRefresh: true });
+                    loadBilling({ forceRefresh: true });
+                    loadInsights({ regions: selectedRegions });
+                    loadProducts({ regions: selectedRegions });
+                  }}
+                />
+
+                <CostCharts
+                  costs={costs}
+                  billing={billing}
+                  insights={insights}
+                  resources={scopedResources}
+                  productSummary={productSummary}
+                  selectedProduct={productFilter}
+                  onSelectProduct={setProductFilter}
+                  excludeCredits={excludeCredits}
+                  onToggleExcludeCredits={handleToggleExcludeCredits}
+                  activeServiceFilter={serviceFilter}
+                  onSelectServiceFilter={setServiceFilter}
+                />
+
+                <AiInsightsPanel
+                  insights={insights}
+                  resources={scopedResources}
+                  selectedRegions={selectedRegions}
+                  excludeCredits={excludeCredits}
+                  onInspectResource={(resource) => setInspectedResource(resource)}
+                />
+
+                <ResourceTable
+                  resources={scopedResources}
+                  loading={loadingResources}
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
+                  productFilter={productFilter}
+                  onProductFilterChange={setProductFilter}
+                  serviceFilter={serviceFilter}
+                  onServiceFilterChange={setServiceFilter}
+                  statusFilter={statusFilter}
+                  onStatusFilterChange={setStatusFilter}
+                  regionFilter={regionFilter}
+                  onRegionFilterChange={setRegionFilter}
+                  quickFilter={quickFilter}
+                  onQuickFilterChange={setQuickFilter}
+                  onOpenActionModal={(resource, action) => setModalState({ resource, action })}
+                  onInspectResource={(resource) => setInspectedResource(resource)}
+                  onReassignProduct={handleReassignProduct}
+                />
+
+                <EventStream events={events} deployments={deployments} onClear={() => setEvents([])} />
+              </div>
+            )}
           </>
         )}
       </main>

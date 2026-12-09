@@ -10,3 +10,10 @@ backend/data/*.json
 
 # Saved live snapshots that demo mode replays
 backend/data/snapshots/
+
+# Real client mapping (client names are confidential; the repo is public)
+backend/config/clients.json
+
+# Vercel
+.vercel/
+.env.vercel

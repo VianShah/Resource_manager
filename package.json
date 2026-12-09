@@ -8,9 +8,13 @@
     "dev": "concurrently -n API,WEB -c cyan,magenta \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
     "build": "npm --prefix frontend run build",
     "start": "npm --prefix backend run start",
-    "test": "npm --prefix backend test"
+    "test": "npm --prefix backend test",
+    "seed:kv": "node --env-file=.env.vercel backend/scripts/seed-kv.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

@@ -47,7 +47,7 @@ function TimelineTooltip({ active, payload, chartView }) {
 
   if (chartView === 'monthly') {
     return (
-      <div className="rounded-lg border border-zinc-700 bg-[#09090B] p-3 text-xs text-zinc-100 shadow-xl">
+      <div className="rounded-xl border border-[var(--cp-border-strong)] bg-[#0b0d12] p-3 text-xs text-zinc-100 shadow-xl">
         <div className="mb-1.5 font-medium text-zinc-200">{row?.label}</div>
         <div className="flex items-center justify-between gap-4">
           <span className="text-zinc-400">{row?.isCurrentMonth ? 'MTD Spend:' : 'Total Spend:'}</span>
@@ -69,8 +69,8 @@ function TimelineTooltip({ active, payload, chartView }) {
 
   if (chartView === 'by-product') {
     return (
-      <div className="rounded-lg border border-zinc-700 bg-[#09090B] p-3 text-xs text-zinc-100 shadow-xl">
-        <div className="mb-1.5 flex items-center justify-between gap-4 border-b border-zinc-800 pb-1">
+      <div className="rounded-xl border border-[var(--cp-border-strong)] bg-[#0b0d12] p-3 text-xs text-zinc-100 shadow-xl">
+        <div className="mb-1.5 flex items-center justify-between gap-4 border-b border-[var(--cp-border)] pb-1">
           <span className="font-mono font-medium text-zinc-200">
             {row?.days ? `Week of ${row.label}` : row?.date}
           </span>
@@ -97,8 +97,8 @@ function TimelineTooltip({ active, payload, chartView }) {
   }
 
   return (
-    <div className="rounded-lg border border-zinc-700 bg-[#09090B] p-3 text-xs text-zinc-100 shadow-xl">
-      <div className="mb-1.5 flex items-center justify-between gap-4 border-b border-zinc-800 pb-1">
+    <div className="rounded-xl border border-[var(--cp-border-strong)] bg-[#0b0d12] p-3 text-xs text-zinc-100 shadow-xl">
+      <div className="mb-1.5 flex items-center justify-between gap-4 border-b border-[var(--cp-border)] pb-1">
         <span className="font-mono font-medium text-zinc-200">
           {row?.isWeekly ? `Week of ${row.label}` : row?.date}
         </span>
@@ -191,14 +191,14 @@ export default function CostCharts({
       rawTimeline.length > 0
         ? rawTimeline.map((d) => ({ ...d, label: formatShortDateLabel(d.date) }))
         : fallbackActual.map((d, idx) => ({
-            date: d.date,
-            label: formatShortDateLabel(d.date),
-            actualDaily: Number(d.total || 0),
-            forecastDaily: idx === fallbackActual.length - 1 ? Number(d.total || 0) : null,
-            forecastRange: null,
-            isFuture: false,
-            isToday: idx === fallbackActual.length - 1,
-          }));
+          date: d.date,
+          label: formatShortDateLabel(d.date),
+          actualDaily: Number(d.total || 0),
+          forecastDaily: idx === fallbackActual.length - 1 ? Number(d.total || 0) : null,
+          forecastRange: null,
+          isFuture: false,
+          isToday: idx === fallbackActual.length - 1,
+        }));
 
     if (rangeWindow === '90d') {
       const { rows, todayLabel: wkToday } = aggregateWeeklyTimeline(base);
@@ -283,10 +283,10 @@ export default function CostCharts({
     <div className="space-y-4">
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-12" aria-label="Spend Timeline and Service Breakdown">
         {/* Left (~66%): Clean Line Graph Timeline & Forecast */}
-        <div className="cp-card rounded-xl p-5 lg:col-span-8">
+        <div className="cp-card rounded-2xl p-5 lg:col-span-8">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold text-zinc-100">
+              <h2 className="font-display text-sm font-semibold text-zinc-100">
                 {chartView === 'monthly'
                   ? 'Monthly Spend History (Past 3 Months & Forecast)'
                   : chartView === 'by-product'
@@ -326,11 +326,10 @@ export default function CostCharts({
                     role="tab"
                     aria-selected={chartView === tab.id}
                     onClick={() => setChartView(tab.id)}
-                    className={`rounded-md px-2.5 py-1 font-medium transition ${
-                      chartView === tab.id
+                    className={`rounded-md px-2.5 py-1 font-medium transition ${chartView === tab.id
                         ? 'bg-zinc-800 text-zinc-100'
                         : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
+                      }`}
                   >
                     {tab.label}
                   </button>
@@ -348,11 +347,10 @@ export default function CostCharts({
                       key={rng.id}
                       type="button"
                       onClick={() => setRangeWindow(rng.id)}
-                      className={`rounded-md px-2 py-1 font-mono transition ${
-                        rangeWindow === rng.id
+                      className={`rounded-md px-2 py-1 font-mono transition ${rangeWindow === rng.id
                           ? 'bg-zinc-800 text-[#FF9900]'
                           : 'text-zinc-400 hover:text-zinc-200'
-                      }`}
+                        }`}
                     >
                       {rng.label}
                     </button>
@@ -510,9 +508,8 @@ export default function CostCharts({
                   key={prod}
                   type="button"
                   onClick={() => onSelectProduct?.(selectedProduct === prod ? 'all' : prod)}
-                  className={`inline-flex items-center gap-1.5 transition ${
-                    selectedProduct !== 'all' && selectedProduct !== prod ? 'opacity-45' : ''
-                  }`}
+                  className={`inline-flex items-center gap-1.5 transition ${selectedProduct !== 'all' && selectedProduct !== prod ? 'opacity-45' : ''
+                    }`}
                 >
                   <span
                     className="h-2 w-4 rounded-full"
@@ -526,11 +523,11 @@ export default function CostCharts({
         </div>
 
         {/* Right (~33%): Clean Service Breakdown */}
-        <div className="cp-card flex flex-col justify-between rounded-xl p-5 lg:col-span-4">
+        <div className="cp-card flex flex-col justify-between rounded-2xl p-5 lg:col-span-4">
           <div>
             <div className="mb-3 flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold text-zinc-100">
+                <h2 className="font-display text-sm font-semibold text-zinc-100">
                   {selectedProduct !== 'all' ? `${selectedProduct} Services` : 'Spend by AWS Service'}
                 </h2>
                 <p className="text-xs text-zinc-400">
@@ -568,11 +565,10 @@ export default function CostCharts({
                         if (!pluginId) return;
                         onSelectServiceFilter(isSelected ? 'all' : pluginId);
                       }}
-                      className={`w-full rounded-lg border px-3 py-2 text-left transition ${
-                        isSelected
+                      className={`w-full rounded-lg border px-3 py-2 text-left transition ${isSelected
                           ? 'border-[#FF9900] bg-zinc-900'
                           : 'cp-subcard hover:border-zinc-600'
-                      } ${!pluginId ? 'cursor-default' : 'cursor-pointer'}`}
+                        } ${!pluginId ? 'cursor-default' : 'cursor-pointer'}`}
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="flex items-center gap-2 truncate font-medium text-zinc-200">
@@ -582,9 +578,8 @@ export default function CostCharts({
                           )}
                         </span>
                         <span
-                          className={`font-mono tabular-nums ${
-                            isCredit ? 'text-emerald-400' : 'text-zinc-100'
-                          }`}
+                          className={`font-mono tabular-nums ${isCredit ? 'text-emerald-400' : 'text-zinc-100'
+                            }`}
                         >
                           {formatUsd(item.cost)}
                         </span>
@@ -631,14 +626,14 @@ export default function CostCharts({
 
       {/* Cross-Dimension Row: Fleet State by Service + AWS Credits & Past Billings */}
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-12" aria-label="Service State and Billing History">
-        <div className="cp-card rounded-xl p-5 lg:col-span-6">
+        <div className="cp-card rounded-2xl p-5 lg:col-span-6">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-zinc-400">
               Fleet State by Service
             </h3>
             <span className="text-xs text-zinc-400">Active vs. Stopped</span>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             {serviceStateMatrix.map((row) => (
               <button
                 key={row.service}
@@ -646,9 +641,8 @@ export default function CostCharts({
                 onClick={() =>
                   onSelectServiceFilter(activeServiceFilter === row.serviceId ? 'all' : row.serviceId)
                 }
-                className={`cp-subcard rounded-lg p-2.5 text-left transition hover:border-zinc-600 ${
-                  activeServiceFilter === row.serviceId ? 'border-[#FF9900]' : ''
-                }`}
+                className={`cp-subcard rounded-xl p-3 text-left transition hover:border-zinc-500 ${activeServiceFilter === row.serviceId ? 'border-[#FF9900]' : ''
+                  }`}
               >
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-zinc-100">{row.service}</span>
@@ -666,10 +660,10 @@ export default function CostCharts({
         </div>
 
         {/* AWS Credits & Past Billings Done */}
-        <div className="cp-card rounded-xl p-5 lg:col-span-6">
+        <div className="cp-card rounded-2xl p-5 lg:col-span-6">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-zinc-400">
                 AWS Credits &amp; Past Billings
               </h3>
               <p className="mt-0.5 text-xs text-zinc-400">

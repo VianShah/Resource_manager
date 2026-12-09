@@ -106,8 +106,14 @@ export default function HeaderBar({
 
   const isStreamDegraded = sseStatus === 'reconnecting' || sseStatus === 'offline';
 
+  const navItems = [
+    { id: 'command-center', label: 'Home', icon: LayoutDashboard },
+    { id: 'vendors', label: 'Services', icon: Layers },
+    { id: 'learning-center', label: 'AWS Learning', icon: GraduationCap },
+  ];
+
   return (
-    <header className="sticky top-0 z-30 border-b border-[var(--cp-border)] bg-[#09090B]/95 backdrop-blur-sm">
+    <header className="sticky top-0 z-30 border-b border-[var(--cp-border)] bg-[#08090c]/90 backdrop-blur-md">
       <div className="mx-auto flex max-w-[1520px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
         {/* Left: Hamburger Menu + Brand + Active Context */}
         <div className="flex min-w-0 items-center gap-3">
@@ -121,7 +127,7 @@ export default function HeaderBar({
               aria-expanded={menuOpen}
               aria-haspopup="menu"
               aria-label="Open navigation and workspace settings menu"
-              className="cp-subcard inline-flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition hover:border-zinc-600 hover:text-white"
+              className="cp-subcard inline-flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition hover:border-zinc-500 hover:text-white"
             >
               {menuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
@@ -129,7 +135,7 @@ export default function HeaderBar({
             {menuOpen && (
               <div
                 role="menu"
-                className="absolute left-0 z-50 mt-2 w-80 rounded-xl border border-zinc-700 bg-[#111114] p-3 shadow-2xl"
+                className="absolute left-0 z-50 mt-2 w-80 rounded-2xl border border-[var(--cp-border-strong)] bg-[#0f1116] p-3 shadow-2xl"
               >
                 {/* Views */}
                 <div className="mb-3">
@@ -312,32 +318,55 @@ export default function HeaderBar({
             className="flex items-center gap-2 text-left transition hover:opacity-90"
             aria-label="CloudPulse Home"
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-800 bg-[#111114]">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--cp-border)] bg-[#0f1116]">
               <CloudPulseLogo />
             </div>
-            <span className="text-base font-bold tracking-tight text-zinc-100">
+            <span className="font-display text-base font-bold tracking-tight text-zinc-100">
               Cloud<span className="text-[#FF9900]">Pulse</span>
             </span>
           </button>
 
-          <div className="hidden items-center gap-2 border-l border-zinc-800 pl-3 font-mono text-xs text-zinc-400 md:flex">
-            <span className={demoMode ? 'text-zinc-300' : 'text-[#FF9900]'}>{activeAccountLabel}</span>
-            <span>·</span>
+          <div className="hidden items-center gap-2 border-l border-[var(--cp-border)] pl-3 font-mono text-[11px] text-zinc-400 xl:flex">
+            <span className={`inline-flex items-center gap-1.5 ${demoMode ? 'text-amber-300' : 'text-emerald-400'}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${demoMode ? 'bg-amber-400' : 'bg-emerald-400'}`} />
+              {activeAccountLabel}
+            </span>
+            <span className="text-zinc-600">·</span>
             <span>{regionLabel}</span>
             {accountFilter !== 'all' && (
               <>
-                <span>·</span>
+                <span className="text-zinc-600">·</span>
                 <span className="text-zinc-200">{accountFilter}</span>
-              </>
-            )}
-            {activeView === 'learning-center' && (
-              <>
-                <span>·</span>
-                <span className="text-zinc-200">Learning Center</span>
               </>
             )}
           </div>
         </div>
+
+        {/* Center: Primary View Switcher */}
+        <nav
+          aria-label="Primary views"
+          className="cp-subcard hidden items-center gap-0.5 rounded-xl p-1 md:inline-flex"
+        >
+          {navItems.map(({ id, label, icon: Icon }) => {
+            const active = activeView === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onChangeView?.(id)}
+                aria-current={active ? 'page' : undefined}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  active
+                    ? 'bg-[#FF9900] font-semibold text-zinc-950 shadow-sm'
+                    : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </nav>
 
         {/* Right: Search, Refresh, Export */}
         <div className="flex items-center gap-2">
@@ -435,6 +464,32 @@ export default function HeaderBar({
           )}
         </div>
       </div>
+
+      {/* Mobile Primary View Switcher */}
+      <nav
+        aria-label="Primary views mobile"
+        className="flex items-center gap-1 border-t border-[var(--cp-border)] px-4 py-1.5 md:hidden"
+      >
+        {navItems.map(({ id, label, icon: Icon }) => {
+          const active = activeView === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onChangeView?.(id)}
+              aria-current={active ? 'page' : undefined}
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                active
+                  ? 'bg-[#FF9900] font-semibold text-zinc-950'
+                  : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </nav>
     </header>
   );
 }

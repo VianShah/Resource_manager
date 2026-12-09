@@ -22,6 +22,11 @@ const MAX_PAGES_PER_DAY = 60;
 const BACKFILL_PER_RUN = 3;
 const IST_MS = 330 * 60_000;
 const TODAY_REFRESH_MS = 5 * 60_000; // Sarvam documents no rate limit for this API, so be gentle
+// Sarvam DID answer 429 (28-Nov-2026) when we asked too fast, so: space requests out, honour Retry-After, and keep
+// showing what is already loaded instead of failing the whole card.
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+let pausedUntil = 0;
+export function resetSarvamPause() { pausedUntil = 0; } // for tests
 
 export const istDay = (date) => new Date(date.getTime() + IST_MS).toISOString().slice(0, 10);
 /** Sarvam documents start_datetime as UTC but real responses can omit the zone marker; treat bare timestamps as UTC. */
@@ -34,7 +39,7 @@ const istHour = (iso) => {
   const t = parseTs(iso);
   return Number.isFinite(t) ? new Date(t + IST_MS).getUTCHours() : null;
 };
-const AGG_VERSION = 2; // bump when the roll-up logic changes so cached days are recomputed
+const AGG_VERSION = 4; // bump when the roll-up logic changes so cached days are recomputed (3: added "answered"; 4: per-campaign split)
 
 export function ratePerMinute(env, rates = RATES) {
   const override = Number(env.SARVAM_VOICE_RATE_INR_PER_MIN);
@@ -50,11 +55,17 @@ export function aggregateAttempts(rows, rateInr) {
   const agg = {
     v: AGG_VERSION,
     rate: rateInr, // cached days priced at another rate are recomputed
-    attempts: 0, connected: 0, seconds: 0, billableMin: 0, costInr: 0,
+    // connected = Sarvam's connection status; answered = connected AND someone actually talked (duration > 0).
+    // Cross-checked against Kollect on 28-Nov-2026: "connected" runs up to ~2-3x the calls with real talk time.
+    attempts: 0, connected: 0, answered: 0, seconds: 0, billableMin: 0, costInr: 0,
     outboundOutsideWindow: 0, status: {}, hourly: Array.from({ length: 24 }, (_, h) => ({ hour: h, attempts: 0, connected: 0 })),
+    campaigns: {}, // campaign_id -> { attempts, connected, answered, seconds, billedUnits }; "none" = calls outside a campaign
   };
   for (const r of rows) {
     agg.attempts += 1;
+    const cid = String(r.campaign_id || 'none');
+    const camp = (agg.campaigns[cid] ||= { attempts: 0, connected: 0, answered: 0, seconds: 0, billedUnits: 0 });
+    camp.attempts += 1;
     const connected = String(r.connectivity_status || 'connected').toLowerCase() === 'connected';
     const hour = istHour(r.start_datetime || r.attempted_at);
     if (hour !== null) {
@@ -67,8 +78,11 @@ export function aggregateAttempts(rows, rateInr) {
       agg.connected += 1;
       const secs = Math.max(0, Number(r.duration_in_seconds ?? r.duration) || 0);
       agg.seconds += secs;
-      const units = Math.ceil(secs / RATES.billingUnitSeconds);
-      agg.billableMin += units;
+      if (secs > 0) agg.answered += 1;
+      agg.billableMin += Math.ceil(secs / RATES.billingUnitSeconds); // kept for older cached days
+      const units = Math.max(1, Math.ceil(secs / RATES.billingUnitSeconds)); // every connected call is at least one 60s unit
+      agg.billedUnits = (agg.billedUnits || 0) + units;
+      camp.connected += 1; camp.seconds += secs; camp.billedUnits += units; if (secs > 0) camp.answered += 1;
       agg.costInr += units * rateInr;
     }
     const st = String(r.goal_overall_status || r.completion_status || (connected ? 'connected' : r.connectivity_status || 'unknown'));
@@ -78,8 +92,31 @@ export function aggregateAttempts(rows, rateInr) {
   return agg;
 }
 
+/**
+ * Billed 60-second units for a stored day: each CONNECTED call rounded up, with a minimum of one unit.
+ * Days cached before this rule have no billedUnits, but it is exactly billableMin + (connected - answered),
+ * since the only difference is connected calls with 0 seconds. So no re-fetch is needed.
+ */
+export const billedUnits = (a) =>
+  Number.isFinite(a?.billedUnits) ? a.billedUnits : (a?.billableMin || 0) + Math.max(0, (a?.connected || 0) - (a?.answered || 0));
+
+export const TIMELINE_DAYS = 30;
+
 const rowsOf = (body) =>
   Array.isArray(body) ? body : body?.attempts || body?.interactions || body?.data || body?.items || body?.results || [];
+
+/** SARVAM_AGENT_LABELS="71416bad-0055=Dev (Main book);942dce58-6fdd=Main agent" (matched on the end of the agent id). */
+export function parseAgentLabels(raw) {
+  return String(raw || '')
+    .split(';')
+    .map((pair) => pair.split('='))
+    .filter(([k, v]) => k && v)
+    .map(([k, v]) => [k.trim(), v.trim()]);
+}
+export function agentLabel(appId, labels) {
+  const hit = labels.find(([k]) => appId === k || appId.endsWith(k));
+  return hit ? hit[1] : `Agent …${appId.slice(-4)}`;
+}
 
 export default {
   id: 'sarvam-voice',
@@ -108,10 +145,19 @@ export default {
       if (appIds.length === 0) throw new Error('No agents found. Set SARVAM_APP_IDS in .env.');
     }
 
+    const gapMs = Number(env.SARVAM_REQUEST_GAP_MS ?? process.env.SARVAM_REQUEST_GAP_MS ?? 600);
+    let lastRequestAt = 0;
+    async function pace() {
+      const wait = lastRequestAt + gapMs - Date.now();
+      if (wait > 0) await sleep(wait);
+      lastRequestAt = Date.now();
+    }
+
     async function fetchDay(appId, day) {
       const rows = [];
       let capped = false;
       for (let page = 0; page < MAX_PAGES_PER_DAY; page += 1) {
+        await pace();
         const q = new URLSearchParams({
           start_datetime: `${day}T00:00:00+05:30`,
           end_datetime: `${istDay(new Date(new Date(`${day}T00:00:00Z`).getTime() + 86_400_000))}T00:00:00+05:30`,
@@ -120,7 +166,13 @@ export default {
         });
         const resp = await fetch(`https://apps.sarvam.ai/api/analytics/v1/${org}/${ws}/${encodeURIComponent(appId)}/attempts?${q}`, { headers });
         if (resp.status === 401 || resp.status === 403) throw new Error(`Sarvam analytics: credentials rejected (HTTP ${resp.status})`);
-        if (resp.status === 429) throw new Error('Sarvam analytics: rate limit hit (429); will retry on next refresh');
+        if (resp.status === 429) {
+          const retryAfter = Number(resp.headers?.get?.('retry-after'));
+          pausedUntil = Date.now() + (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 60_000);
+          const err = new Error('Sarvam analytics: rate limit hit (429)');
+          err.rateLimited = true;
+          throw err;
+        }
         if (!resp.ok) throw new Error(`Sarvam analytics: HTTP ${resp.status}`);
         const batch = rowsOf(await resp.json());
         rows.push(...batch);
@@ -132,57 +184,113 @@ export default {
 
     const today = istDay(now);
     const monthStart = `${today.slice(0, 7)}-01`;
+    const plusDays = (iso, n) => new Date(new Date(`${iso}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
+    // Load this month AND the last 30 days (the timeline; it also covers the 7 complete days before today).
+    const windowStart = plusDays(today, -(TIMELINE_DAYS - 1));
+    const firstDay = windowStart < monthStart ? windowStart : monthStart;
     const days = [];
-    for (let d = monthStart; d <= today; d = istDay(new Date(new Date(`${d}T00:00:00Z`).getTime() + 86_400_000 + 3600_000))) days.push(d);
+    for (let d = firstDay; d <= today; d = plusDays(d, 1)) days.push(d);
 
     const perAgent = [];
     let missingDays = 0;
+    let throttled = Date.now() < pausedUntil; // Sarvam told us to wait: show what we have and try again later
     for (const appId of appIds) {
       const cached = await store.getDaily('sarvam-voice', appId);
-      for (const day of Object.keys(cached)) {
-        if (cached[day].v !== AGG_VERSION || cached[day].rate !== rate.inr) delete cached[day]; // stale logic or old rate
-      }
-      const pastTodo = days.filter((d) => d !== today && !cached[d]).sort().reverse();
+      // A day needs (re)fetching if it is missing, was computed by older logic, or was saved WHILE it was still in
+      // progress (a partial day stays short forever otherwise: this undercounted 27-Nov by ~17%). Stale days are
+      // KEPT on screen until the fresh copy arrives, so a rate limit never blanks the card.
+      const isStale = (day) => cached[day].v !== AGG_VERSION || istDay(new Date(cached[day].fetchedAt || 0)) <= day;
+      const needs = days.filter((d) => d !== today && (!cached[d] || isStale(d))).sort().reverse();
       const todayAge = cached[today]?.fetchedAt ? now.getTime() - new Date(cached[today].fetchedAt).getTime() : Infinity;
-      const fetchNow = [...(todayAge > TODAY_REFRESH_MS ? [today] : []), ...pastTodo.slice(0, BACKFILL_PER_RUN)];
+      const fetchNow = throttled ? [] : [...(todayAge > TODAY_REFRESH_MS ? [today] : []), ...needs.slice(0, BACKFILL_PER_RUN)];
+      const fetched = new Set();
       for (const day of fetchNow) {
-        const { rows, capped } = await fetchDay(appId, day);
-        const agg = aggregateAttempts(rows, rate.inr);
-        if (capped) agg.capped = true;
+        let result;
+        try {
+          result = await fetchDay(appId, day);
+        } catch (err) {
+          if (err.rateLimited) { throttled = true; break; }
+          throw err;
+        }
+        const agg = aggregateAttempts(result.rows, rate.inr);
+        if (result.capped) agg.capped = true;
         agg.fetchedAt = now.toISOString();
         cached[day] = agg;
+        fetched.add(day);
         await store.setDaily('sarvam-voice', appId, day, agg);
       }
-      missingDays += pastTodo.length - Math.min(pastTodo.length, BACKFILL_PER_RUN);
+      missingDays += needs.filter((d) => !fetched.has(d)).length;
       perAgent.push({ appId, daily: cached });
     }
+    // Cost is always recomputed from billable units at the CURRENT rate, so a rate change never leaves old prices behind.
+    const costOf = (a) => billedUnits(a) * rate.inr;
 
-    // Roll up the month, today, and the hour histogram for today.
-    const sum = { attempts: 0, connected: 0, seconds: 0, billableMin: 0, costInr: 0, outside: 0 };
-    const todaySum = { attempts: 0, connected: 0, costInr: 0 };
+    // Roll up: this month, today, the 7 complete days before today, per agent, and today's hour chart.
+    // "Talk time" = the sum of each connected call's duration (what was actually spoken).
+    // "Billable minutes" = each connected call rounded UP to whole minutes (what Sarvam charges for).
+    const blank = () => ({ attempts: 0, connected: 0, answered: 0, seconds: 0, billableMin: 0, costInr: 0 });
+    const add = (t, a) => {
+      t.attempts += a.attempts || 0; t.connected += a.connected || 0; t.answered += a.answered || 0;
+      t.seconds += a.seconds || 0; t.billableMin += billedUnits(a); t.costInr += costOf(a);
+    };
+    const round2 = (n) => Math.round(n * 100) / 100;
+    const mins = (s) => Math.round((s || 0) / 60);
+    const sum = { ...blank(), outside: 0 };
+    const todaySum = blank();
     const hourly = Array.from({ length: 24 }, (_, h) => ({ hour: h, attempts: 0, connected: 0 }));
-    const byDay = new Map();
-    const byAgent = {};
+    const byDayAll = new Map(); // every loaded day, including the end of last month
+    const monthByDay = new Map();
+    const labels = parseAgentLabels(env.SARVAM_AGENT_LABELS);
+    const agents = [];
+    const campaignMap = new Map(); // `${appId}|${campaignId}` -> month totals
+    const unsplit = new Map(); // appId -> month cost from days cached before the campaign split existed
     for (const { appId, daily } of perAgent) {
+      const ag = { appId, label: agentLabel(appId, labels), month: blank(), today: blank() };
+      agents.push(ag);
       for (const [day, a] of Object.entries(daily)) {
+        if (day > today) continue; // viewing a past month: later days are not part of it
+        byDayAll.set(day, (byDayAll.get(day) || 0) + costOf(a));
         if (day < monthStart) continue;
-        sum.attempts += a.attempts; sum.connected += a.connected; sum.seconds += a.seconds;
-        sum.billableMin += a.billableMin; sum.costInr += a.costInr; sum.outside += a.outboundOutsideWindow;
-        byDay.set(day, (byDay.get(day) || 0) + a.costInr);
-        byAgent[`…${appId.slice(-4)}`] = (byAgent[`…${appId.slice(-4)}`] || 0) + a.costInr;
-        if (a.capped) notes.push(`A day for agent …${appId.slice(-4)} had more than ${PAGE * MAX_PAGES_PER_DAY} attempts; counts are capped.`);
+        if (a.campaigns) {
+          for (const [cid, c] of Object.entries(a.campaigns)) {
+            const key = `${appId}|${cid}`;
+            const t = campaignMap.get(key) || { appId, campaignId: cid, attempts: 0, connected: 0, answered: 0, seconds: 0, billedUnits: 0, firstDay: day, lastDay: day };
+            t.attempts += c.attempts; t.connected += c.connected; t.answered += c.answered; t.seconds += c.seconds; t.billedUnits += c.billedUnits;
+            if (day < t.firstDay) t.firstDay = day;
+            if (day > t.lastDay) t.lastDay = day;
+            campaignMap.set(key, t);
+          }
+        } else {
+          unsplit.set(appId, (unsplit.get(appId) || 0) + costOf(a));
+        }
+        if (a.capped) notes.push(`A day for ${ag.label} had more than ${PAGE * MAX_PAGES_PER_DAY} attempts; counts are capped.`);
+        add(sum, a); sum.outside += a.outboundOutsideWindow || 0;
+        add(ag.month, a);
+        monthByDay.set(day, (monthByDay.get(day) || 0) + costOf(a));
         if (day === today) {
-          todaySum.attempts += a.attempts; todaySum.connected += a.connected; todaySum.costInr += a.costInr;
+          add(todaySum, a); add(ag.today, a);
           a.hourly.forEach((h, i) => { hourly[i].attempts += h.attempts; hourly[i].connected += h.connected; });
         }
       }
     }
 
+    // Last 7 days = the 7 complete days before today. Only shown once every agent has all 7 days loaded.
+    const weekDates = [1, 2, 3, 4, 5, 6, 7].map((n) => plusDays(today, -n));
+    const weekLoaded = weekDates.every((d) => perAgent.every((p) => p.daily[d]));
+    // Timeline: the last 30 days, a day only counts once EVERY agent has it (otherwise null = still loading).
+    const timeline = [];
+    for (let d = windowStart; d <= today; d = plusDays(d, 1)) {
+      const loaded = perAgent.every((p) => p.daily[d]);
+      timeline.push({ day: d, inr: loaded ? round2(byDayAll.get(d) || 0) : null });
+    }
+    const last7Inr = weekLoaded ? round2(weekDates.reduce((s, d) => s + (byDayAll.get(d) || 0), 0)) : null;
+    if (!weekLoaded) notes.push('Last 7 days is still loading, so it is left blank for now.');
+
     if (sum.outside > 0) {
       warnings.push(`${sum.outside.toLocaleString('en-IN')} outbound attempts this month were placed outside 8am to 7pm IST. RBI Fair Practices Code: review the campaign schedule.`);
     }
     // Runway: credits left (typed in) over the average of the last 7 COMPLETE loaded days.
-    const recentDays = Array.from(byDay).filter(([d]) => d < today).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 7);
+    const recentDays = Array.from(byDayAll).filter(([d]) => d < today).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 7);
     let runwayDays = null;
     if (manual?.balanceInr > 0 && recentDays.length >= 3) {
       const avg = recentDays.reduce((s, [, v]) => s + v, 0) / recentDays.length;
@@ -191,29 +299,80 @@ export default {
         if (runwayDays < 7) warnings.push(`Sarvam credits (₹${manual.balanceInr.toLocaleString('en-IN')}) cover about ${runwayDays} days at the recent pace of ₹${Math.round(avg).toLocaleString('en-IN')} a day. Top up soon.`);
       }
     }
-    if (missingDays > 0) notes.push(`Still loading earlier days of the month (${missingDays} to go); the month total will grow on each refresh.`);
+    if (missingDays > 0) notes.push(`Still loading or refreshing earlier days (${missingDays} to go); totals can still change on each refresh.`);
+    if (throttled) notes.push('Sarvam is slowing us down (too many requests), so loading is paused for a short while. Figures shown are what is already loaded.');
 
+    const byAgentCost = Object.fromEntries(agents.map((a) => [a.label, round2(a.month.costInr)]));
     return {
-      spendInr: Math.round(sum.costInr * 100) / 100,
+      spendInr: round2(sum.costInr),
       spendBasis: 'estimated',
-      byProduct: byAgent,
-      series: Array.from(byDay, ([day, inr]) => ({ day, inr: Math.round(inr * 100) / 100 })).sort((a, b) => a.day.localeCompare(b.day)),
+      periods: { todayInr: round2(todaySum.costInr), last7Inr, monthInr: round2(sum.costInr) },
+      byProduct: byAgentCost,
+      timeline,
+      // For the client view: this month per agent (the agent decides which client a call belongs to).
+      allocation: {
+        period: 'month',
+        rateInr: rate.inr,
+        // Per campaign (Sarvam campaign_id). Days cached before the split existed are reported per agent as
+        // unsplitCostInr until they are re-fetched, so the campaign rows plus unsplit always add up to the agent.
+        campaigns: Array.from(campaignMap.values()).map((c) => ({
+          appId: c.appId,
+          agentLabel: agentLabel(c.appId, labels),
+          campaignId: c.campaignId,
+          attempts: c.attempts,
+          connected: c.connected,
+          answered: c.answered,
+          talkMin: mins(c.seconds),
+          billedMin: c.billedUnits,
+          costInr: round2(c.billedUnits * rate.inr),
+          firstDay: c.firstDay,
+          lastDay: c.lastDay,
+        })),
+        unsplit: Array.from(unsplit, ([appId, inr]) => ({ appId, costInr: round2(inr) })).filter((u) => u.costInr > 0),
+        agents: agents.map((a) => ({
+          appId: a.appId,
+          label: a.label,
+          attempts: a.month.attempts,
+          connected: a.month.connected,
+          answered: a.month.answered,
+          talkMin: mins(a.month.seconds),
+          billedMin: a.month.billableMin,
+          costInr: round2(a.month.costInr),
+        })),
+      },
+      series: Array.from(monthByDay, ([day, inr]) => ({ day, inr: round2(inr) })).sort((a, b) => a.day.localeCompare(b.day)),
       hourly,
       warnings,
       usage: [
-        { label: 'Agents tracked', value: appIds.length, unit: '' },
-        { label: 'Dial attempts this month', value: sum.attempts, unit: '' },
-        { label: 'Connected calls', value: sum.connected, unit: '' },
-        { label: 'Connect rate', value: sum.attempts ? Math.round((sum.connected / sum.attempts) * 1000) / 10 : 0, unit: '%' },
-        { label: 'Billable minutes', value: sum.billableMin, unit: 'min' },
-        { label: 'Est. cost per connected call', value: sum.connected ? Math.round((sum.costInr / sum.connected) * 100) / 100 : null, unit: '₹' },
-        { label: 'Attempts today', value: todaySum.attempts, unit: '' },
-        { label: 'Est. spend today', value: Math.round(todaySum.costInr * 100) / 100, unit: '₹' },
+        { label: 'Calls dialled this month', value: sum.attempts, unit: '' },
+        { label: 'Connected (Sarvam status)', value: sum.connected, unit: '' },
+        { label: 'Answered (talk time > 0)', value: sum.answered, unit: '' },
+        { label: 'Answer rate', value: sum.attempts ? Math.round((sum.answered / sum.attempts) * 1000) / 10 : 0, unit: '%' },
+        { label: 'Talk time this month', value: mins(sum.seconds), unit: 'min' },
+        { label: 'Billed minutes (each connected call, min 1, rounded up)', value: sum.billableMin, unit: 'min' },
+        { label: 'Rate per 60s unit', value: rate.inr, unit: '₹' },
+        { label: 'Est. cost per answered call', value: sum.answered ? round2(sum.costInr / sum.answered) : null, unit: '₹' },
+        { label: 'Calls dialled today', value: todaySum.attempts, unit: '' },
+        { label: 'Connected today', value: todaySum.connected, unit: '' },
+        { label: 'Answered today', value: todaySum.answered, unit: '' },
+        { label: 'Minutes spoken today', value: mins(todaySum.seconds), unit: 'min' },
+        { label: 'Est. spend today', value: round2(todaySum.costInr), unit: '₹' },
         ...(runwayDays !== null ? [{ label: 'Credits runway at recent pace', value: runwayDays, unit: 'days' }] : []),
+      ],
+      tables: [
+        {
+          title: 'Talk time by agent',
+          columns: ['Agent', 'Today (min)', 'This month (min)', 'Calls this month', 'Answered', 'Est. ₹ this month'],
+          rows: agents
+            .slice()
+            .sort((a, b) => b.month.seconds - a.month.seconds)
+            .map((a) => [a.label, mins(a.today.seconds), mins(a.month.seconds), a.month.attempts, a.month.answered, Math.round(a.month.costInr)]),
+        },
       ],
       notes,
       unverified: [
-        `Cost is an ESTIMATE: connected calls rounded up to 60s x ₹${rate.inr}/min (${rate.basis}), excluding GST. The API has no cost field. FOR FOUNDER REVIEW; compare with Credits Left.`,
+        `Cost is an ESTIMATE: billed minutes x ₹${rate.inr} per 60s unit (${rate.basis}), excluding GST. Each connected call counts at least one unit and is rounded up to the next 60s. The API has no cost field. FOR FOUNDER REVIEW; compare with Credits Left.`,
+        'Only the agents listed in SARVAM_APP_IDS are counted. Agents not listed there (other campaigns in the workspace) are missing from these figures.',
         'Telephony is extra and not included here (see the Vobiz card for the real figure).',
         'Response envelope, paging and the meaning of connectivity_status are inferred from the docs; confirm with real data.',
         'Hours are shown in IST from each attempt’s start time.',
@@ -222,3 +381,33 @@ export default {
     };
   },
 };
+
+/**
+ * One IST day for the client view, from the daily roll-ups already stored (no API calls). Only days the card has
+ * loaded are available (this month and the last 30 days). Agents without that day are listed in `missing`.
+ */
+export async function sarvamDayAllocation({ env, store, day }) {
+  const rate = ratePerMinute(env);
+  const labels = parseAgentLabels(env.SARVAM_AGENT_LABELS);
+  const appIds = String(env.SARVAM_APP_IDS || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const agents = [];
+  const campaigns = [];
+  const unsplit = [];
+  const missing = [];
+  for (const appId of appIds) {
+    const label = agentLabel(appId, labels);
+    const a = (await store.getDaily('sarvam-voice', appId))[day];
+    if (!a) { missing.push(label); continue; }
+    const units = billedUnits(a);
+    agents.push({ appId, label, attempts: a.attempts, connected: a.connected, answered: a.answered, talkMin: Math.round((a.seconds || 0) / 60), billedMin: units, costInr: r2(units * rate.inr) });
+    if (a.campaigns) {
+      for (const [cid, c] of Object.entries(a.campaigns)) {
+        campaigns.push({ appId, agentLabel: label, campaignId: cid, attempts: c.attempts, connected: c.connected, answered: c.answered, talkMin: Math.round((c.seconds || 0) / 60), billedMin: c.billedUnits, costInr: r2(c.billedUnits * rate.inr), firstDay: day, lastDay: day });
+      }
+    } else {
+      unsplit.push({ appId, costInr: r2(units * rate.inr) });
+    }
+  }
+  return { status: agents.length ? 'ok' : 'missing', missing, allocation: { period: 'day', rateInr: rate.inr, agents, campaigns, unsplit } };
+}

@@ -1,0 +1,49 @@
+{
+  "_note": "Copy to clients.json (git-ignored) or put in the CLIENTS_JSON env var. Reserved ids: internal, unassigned.",
+  "clients": [
+    {
+      "id": "client-a",
+      "name": "Client A",
+      "services": [
+        "voiz"
+      ]
+    },
+    {
+      "id": "client-b",
+      "name": "Client B",
+      "services": [
+        "sarvam-voice",
+        "voiz",
+        "interakt"
+      ]
+    }
+  ],
+  "sarvamAgents": {
+    "<last part of agent id>": "client-b"
+  },
+  "vobizNumbers": {
+    "<last 4 digits of our caller ID>": {
+      "client": "client-a",
+      "via": "voiz"
+    }
+  },
+  "awsProducts": {
+    "Voiz": "voizMinutes",
+    "Kollect": {
+      "client-b": 1
+    },
+    "LeadX": {},
+    "Extras": {
+      "internal": 1
+    }
+  },
+  "otherServices": {
+    "interakt": "client-b"
+  },
+  "voizOrgs": {
+    "<Voiz org id>": "client-a"
+  },
+  "campaignNames": {
+    "<Sarvam campaign_id>": "Readable campaign name"
+  }
+}

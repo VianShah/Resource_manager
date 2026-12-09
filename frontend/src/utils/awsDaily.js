@@ -5,6 +5,15 @@
 // would be wrong, so we lead with today ONLY once AWS has posted something, and otherwise lead with the latest
 // complete day (yesterday) and say so.
 
+/**
+ * The daily series to read. Cost Explorer's history (the last 3 months plus this one) keeps yesterday visible on the
+ * 1st of a month, when this month has no posted day yet; it is the same query, so the days agree.
+ */
+function dailySeries(costs) {
+  const history = costs?.historicalDailySpend;
+  return Array.isArray(history) && history.length >= (costs?.dailySpend || []).length ? history : costs?.dailySpend || [];
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export function dayLabel(isoDate) {
@@ -25,7 +34,7 @@ const money = (usd, usdInr) => Math.round(Number(usd) * usdInr);
  * }}
  */
 export function awsDailyView(costs, usdInr) {
-  const days = (costs?.dailySpend || [])
+  const days = dailySeries(costs)
     .filter((d) => d && d.date && Number.isFinite(Number(d.total)))
     .sort((a, b) => String(a.date).localeCompare(String(b.date)));
   if (days.length === 0 || !Number.isFinite(Number(usdInr))) return null;
@@ -64,4 +73,31 @@ export function dailyHeadlineLabel(view) {
   return headline.isToday
     ? `today so far (${dayLabel(headline.date)} UTC), AWS may still add more`
     : `yesterday (${dayLabel(headline.date)}), the latest complete day. AWS has not posted today yet`;
+}
+
+/**
+ * The most recent day AWS has actually reported, in USD, for the home screen.
+ * Today only counts once AWS has posted something for it; before that it is yesterday (latest complete day).
+ * Day-over-day compares that day with the day before it, never with an unposted (zero) today.
+ */
+export function awsLatestDay(costs) {
+  const days = dailySeries(costs)
+    .filter((d) => d && d.date && Number.isFinite(Number(d.total)))
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  if (days.length === 0) return null;
+  const today = days[days.length - 1];
+  const complete = days.slice(0, -1);
+  const posted = Number(today.total) > 0;
+  const latest = posted || complete.length === 0 ? today : complete[complete.length - 1];
+  const before = posted ? complete[complete.length - 1] : complete[complete.length - 2];
+  const usd = Number(latest.total);
+  const prevUsd = before ? Number(before.total) : null;
+  return {
+    date: latest.date,
+    usd,
+    isToday: latest === today,
+    partial: latest === today, // today's figure is still growing
+    previous: before ? { date: before.date, usd: prevUsd } : null,
+    deltaPct: prevUsd && prevUsd > 0 ? Math.round(((usd - prevUsd) / prevUsd) * 100) : null,
+  };
 }

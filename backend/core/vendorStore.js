@@ -1,10 +1,31 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isKvEnabled, kvGetJson, kvSetJson } from './kvBackend.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_FILE = path.resolve(__dirname, '../data/vendor-store.json');
 const MAX_EVENTS = 50_000;
+const KV_KEY = 'vendor-store';
+const KV_RELOAD_MS = 30_000; // other Vercel instances may have written since we last read
+
+/** Union of two store documents: daily roll-ups merged, newest manual entry wins, events de-duplicated. */
+export function mergeStoreData(remote, local) {
+  const out = { manual: { ...(remote?.manual || {}) }, events: [...(remote?.events || [])], daily: {} };
+  for (const [id, entry] of Object.entries(local?.manual || {})) {
+    const prev = out.manual[id];
+    if (!prev || String(entry.updatedAt || '') >= String(prev.updatedAt || '')) out.manual[id] = entry;
+  }
+  const seen = new Set(out.events.map((e) => `${e.vendor}|${e.ref || ''}|${e.ts}`));
+  for (const e of local?.events || []) {
+    const k = `${e.vendor}|${e.ref || ''}|${e.ts}`;
+    if (!seen.has(k)) { seen.add(k); out.events.push(e); }
+  }
+  for (const src of [remote?.daily || {}, local?.daily || {}]) {
+    for (const [vendor, days] of Object.entries(src)) out.daily[vendor] = { ...(out.daily[vendor] || {}), ...days };
+  }
+  return out;
+}
 
 /**
  * Small JSON-file store for the two things vendors cannot tell us themselves:
@@ -13,25 +34,47 @@ const MAX_EVENTS = 50_000;
  * Lives in backend/data/ (git-ignored). Never holds API keys.
  */
 export class VendorStore {
-  constructor({ file = DEFAULT_FILE } = {}) {
+  constructor({ file = DEFAULT_FILE, useKv = null } = {}) {
     this.file = file;
+    this.useKv = useKv; // null = decide from env (Redis when configured, else the JSON file)
+    this.loadedAt = 0;
     this.data = null;
     this.writing = Promise.resolve();
   }
 
+  kv() {
+    return this.useKv ?? isKvEnabled();
+  }
+
   async load() {
-    if (this.data) return this.data;
+    if (this.data && !(this.kv() && Date.now() - this.loadedAt > KV_RELOAD_MS)) return this.data;
     try {
-      this.data = JSON.parse(await fs.readFile(this.file, 'utf8'));
+      if (this.kv()) {
+        const remote = (await kvGetJson(KV_KEY)) || { manual: {}, events: [] };
+        this.data = this.data ? mergeStoreData(remote, this.data) : remote;
+      } else {
+        this.data = JSON.parse(await fs.readFile(this.file, 'utf8'));
+      }
     } catch {
-      this.data = { manual: {}, events: [] };
+      this.data ||= { manual: {}, events: [] };
     }
+    this.loadedAt = Date.now();
     this.data.manual ||= {};
     this.data.events ||= [];
     return this.data;
   }
 
   async save() {
+    if (this.kv()) {
+      // Read-merge-write so two Vercel instances do not wipe each other's roll-ups.
+      this.writing = this.writing.then(async () => {
+        const remote = (await kvGetJson(KV_KEY).catch(() => null)) || {};
+        this.data = mergeStoreData(remote, this.data);
+        await kvSetJson(KV_KEY, this.data);
+        this.loadedAt = Date.now();
+      });
+      return this.writing;
+    }
     const snapshot = JSON.stringify(this.data);
     this.writing = this.writing.then(async () => {
       await fs.mkdir(path.dirname(this.file), { recursive: true });

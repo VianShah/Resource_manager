@@ -25,6 +25,13 @@ import { getRecentDeployments } from './core/deploymentTracker.js';
 import { defaultVendorRegistry } from './core/vendorRegistry.js';
 import { defaultVendorStore } from './core/vendorStore.js';
 import { defaultSnapshotStore } from './core/snapshotStore.js';
+import { computeClientBurn } from './core/clientBurn.js';
+import { loadClientConfig } from './core/clientConfig.js';
+import { vobizByNumber, vobizDay } from './vendors/vobiz.js';
+import { sarvamDayAllocation } from './vendors/sarvamvoice.js';
+import { fetchVoizClients, isVoizConfigured } from './core/voizPlatform.js';
+import { createSelfClient } from './core/selfClient.js';
+import { mountMcp } from './core/mcp.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -89,7 +96,7 @@ function filterResources(resources, { search = '', status = '', product = '' } =
   });
 }
 
-const isHosted = (env = process.env) => env.NODE_ENV === 'production' || Boolean(env.RENDER);
+const isHosted = (env = process.env) => env.NODE_ENV === 'production' || Boolean(env.RENDER) || Boolean(env.VERCEL);
 
 function actionsAllowed(env = process.env) {
   if (env.CLOUDPULSE_ALLOW_ACTIONS === 'true') return true;
@@ -106,7 +113,7 @@ function safeEqual(a, b) {
 /** A hosted deployment without a login would let anyone on the internet see company spend and stop servers. */
 export function assertSafeToExpose(env = process.env) {
   if (isHosted(env) && !String(env.CLOUDPULSE_PASSWORD || '').trim()) {
-    throw new Error('Refusing to start: a hosted deployment (NODE_ENV=production or Render) needs CLOUDPULSE_PASSWORD set.');
+    throw new Error('Refusing to start: a hosted deployment (NODE_ENV=production or Render) needs CLOUDPULSE_PASSWORD set (NODE_ENV=production, Render or Vercel).');
   }
 }
 
@@ -137,6 +144,37 @@ export async function createApp({
 
   // Health check for the host (Render). Carries no data, so it sits outside the login.
   app.get('/healthz', (_req, res) => res.json({ ok: true }));
+
+  // Claude (MCP) and the scheduled warm-up have their own tokens, so they sit before the browser login.
+  const self = createSelfClient(app);
+  mountMcp(app, self);
+
+  // Vercel Cron calls this with "Authorization: Bearer $CRON_SECRET". It refreshes every source once so the
+  // caches in Redis are warm and day roll-ups keep building, even when nobody opens the dashboard.
+  app.get('/api/cron/warm', async (req, res) => {
+    const secret = String(process.env.CRON_SECRET || '');
+    if (!secret || !safeEqual(String(req.headers.authorization || ''), `Bearer ${secret}`)) {
+      return res.status(401).json({ error: 'Bad or missing cron secret.' });
+    }
+    const steps = [
+      ['vendors', '/api/vendors?forceRefresh=true'],
+      ['costs', '/api/costs?forceRefresh=true'],
+      ['products', '/api/products'],
+      ['clients', '/api/clients'],
+    ];
+    const results = {};
+    for (const [name, url] of steps) {
+      const t0 = Date.now();
+      try {
+        await self.get(url);
+        results[name] = { ok: true, ms: Date.now() - t0 };
+      } catch (err) {
+        results[name] = { ok: false, ms: Date.now() - t0, error: err.message };
+      }
+    }
+    console.log('[cron] warm-up', JSON.stringify(results));
+    res.json({ ok: Object.values(results).every((r) => r.ok), results });
+  });
 
   // Login (HTTP Basic) whenever CLOUDPULSE_PASSWORD is set. Fail-closed on hosted deployments (see assertSafeToExpose).
   // The two agent write routes keep their own bearer-token check, so agents are not asked for the browser login.
@@ -497,22 +535,38 @@ export async function createApp({
           ? req.query.excludeCredits === 'true'
           : process.env.COST_EXCLUDE_CREDITS !== 'false';
       const credentials = state.demoMode ? { accountId: 'demo' } : await credentialDetector();
+      const accountId = credentials.accountId || 'default';
+
+      // ?month=YYYY-MM for a finished month: real month cost from Cost Explorer, split across products the same way
+      // (by resource run-rate, an estimate). The daily series comes from the 3-month history.
+      const wanted = String(req.query.month || '');
+      const thisUtcMonth = new Date().toISOString().slice(0, 7);
+      const pastMonth = !state.demoMode && /^\d{4}-(0[1-9]|1[0-2])$/.test(wanted) && wanted < thisUtcMonth ? wanted : null;
+      const loadCostData = async () => {
+        if (!pastMonth) {
+          return costService.getCosts({ demoMode: state.demoMode, accountId, excludeCredits }).catch(() => null);
+        }
+        const [m, current] = await Promise.all([
+          costService.getMonthCosts({ month: pastMonth, accountId }),
+          costService.getCosts({ demoMode: false, accountId, excludeCredits: true }).catch(() => null),
+        ]);
+        const [yy, mm] = pastMonth.split('-').map(Number);
+        const daysInMonth = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+        const days = (current?.historicalDailySpend || []).filter((d) => String(d.date).startsWith(pastMonth));
+        const total = excludeCredits ? m.grossUsd : m.netUsd;
+        return { mtdTotal: total, forecastedTotal: total, daysInMonth, daysElapsed: daysInMonth, dailySpend: days, historicalDailySpend: days, serviceBreakdown: m.services, monthlyHistory: [] };
+      };
 
       const [{ resources }, costData] = await Promise.all([
         getCachedInventory({ regions: effectiveRegions }),
-        costService
-          .getCosts({
-            demoMode: state.demoMode,
-            accountId: credentials.accountId || 'default',
-            excludeCredits,
-          })
-          .catch(() => null),
+        loadCostData(),
       ]);
 
       res.json({
         ...productClassifier.summarizeByProduct({ resources, costData }),
         rules: productClassifier.getRules(),
         demoMode: state.demoMode,
+        month: pastMonth,
       });
     } catch (err) {
       next(err);
@@ -812,6 +866,230 @@ export async function createApp({
         if (v.status === 'ok') await snapshotStore.write(`vendor-${v.id}`, v).catch(() => {});
       }
       res.json({ ...data, demo: false, snapshotAt: null });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Drill-down for one service (Vobiz: today + last 7 days). Demo mode replays the last live copy, like everything else.
+  app.get('/api/vendors/:id/detail', async (req, res, next) => {
+    try {
+      const vendor = vendorRegistry.get(req.params.id);
+      if (!vendor || typeof vendor.detail !== 'function') return res.status(404).json({ error: 'This service has no detail view.' });
+      const key = `vendor-detail-${req.params.id}`;
+      if (state.demoMode) {
+        const snap = await snapshotStore.read(key);
+        if (!snap) return res.status(404).json({ error: 'No saved detail for this service yet. Switch to Live once to capture it.', demo: true });
+        return res.json({ ...snap.data, demo: true, snapshotAt: snap.savedAt });
+      }
+      const data = await vendorRegistry.getDetail(req.params.id, { forceRefresh: req.query.forceRefresh === 'true' });
+      await snapshotStore.write(key, data).catch(() => {});
+      res.json({ ...data, demo: false, snapshotAt: null });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Client burn: this month's cost per client and for internal use, per service, gross / credits / net.
+  // Vobiz per-number data costs ~1 request per number, so it is cached for 10 minutes.
+  const vobizNumbersCache = new Map(); // month -> { at, data }
+  const voizCache = new Map(); // month -> { at, data }
+  app.get('/api/clients', async (req, res, next) => {
+    try {
+      // ?date=YYYY-MM-DD (IST): one day. Sarvam from the stored daily roll-ups, Vobiz from that day's ledger and call
+      // records, AWS from Cost Explorer's daily history (UTC day), Voiz from its API for that day.
+      const dayParam = String(req.query.date || '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dayParam)) {
+        const day = dayParam;
+        const nowD = vendorRegistry.now();
+        const istToday = new Date(nowD.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+        if (day > istToday) return res.status(400).json({ error: 'That day has not happened yet.' });
+        const nextDay = new Date(new Date(`${day}T00:00:00Z`).getTime() + 86_400_000).toISOString().slice(0, 10);
+        const snapKeyDay = `clients-day-${day}`;
+        if (state.demoMode) {
+          const snap = await snapshotStore.read(snapKeyDay);
+          if (!snap) return res.status(404).json({ error: 'No saved view for that day yet. Switch to Live once to capture it.', demo: true });
+          return res.json({ ...snap.data, demo: true, snapshotAt: snap.savedAt });
+        }
+        const forceRefreshDay = req.query.forceRefresh === 'true';
+        const configDay = loadClientConfig();
+        const usdInrDay = Number(process.env.USD_INR) || 88;
+        const envDay = vendorRegistry.env;
+        const cacheKey = `day:${day}`;
+        const stale = (entry) => !entry || forceRefreshDay || (day === istToday && Date.now() - entry.at > 10 * 60_000);
+
+        const sarvamDay = envDay.SARVAM_APPS_API_KEY ? await sarvamDayAllocation({ env: envDay, store: vendorRegistry.store, day }).catch(() => null) : null;
+
+        let vob = vobizNumbersCache.get(cacheKey);
+        if (stale(vob) && envDay.VOBIZ_AUTH_ID) {
+          const data = await vobizDay({ env: envDay, fetch: vendorRegistry.fetch, store: vendorRegistry.store, day, extraNumbers: Object.values(configDay.vobizNumbers || {}).map((v) => v?.number).filter(Boolean) }).catch(() => null);
+          if (data) vobizNumbersCache.set(cacheKey, { at: Date.now(), data });
+          vob = vobizNumbersCache.get(cacheKey);
+        }
+
+        let awsDay = null;
+        let awsReasonDay = null;
+        try {
+          const credentials = await credentialDetector();
+          const accountId = credentials.accountId || 'default';
+          const [g, n, inventory] = await Promise.all([
+            costService.getCosts({ demoMode: false, accountId, excludeCredits: true }),
+            costService.getCosts({ demoMode: false, accountId, excludeCredits: false }),
+            getCachedInventory({ regions: activeDefaultRegions }),
+          ]);
+          const gd = (g.historicalDailySpend || g.dailySpend || []).find((d) => d.date === day);
+          const nd = (n.historicalDailySpend || n.dailySpend || []).find((d) => d.date === day);
+          if (gd) {
+            awsDay = {
+              grossUsd: gd.total,
+              netUsd: nd ? nd.total : gd.total,
+              services: Object.entries(gd.services || {}).map(([service, cost]) => ({ service, cost })),
+              resources: (inventory.resources || []).map((r) => ({ product: r.product, service: r.service, serviceName: r.serviceName, estimatedMonthlyUsd: r.estimatedMonthlyUsd })),
+            };
+          } else {
+            awsReasonDay = `has no figure for ${day} (Cost Explorer posts about a day late, and only the last 3 months are loaded).`;
+          }
+        } catch (err) {
+          awsReasonDay = /expired|sso|token/i.test(String(err?.message)) ? 'your AWS sign-in has expired (run aws sso login), so AWS is missing from every client.' : `could not be read (${String(err?.message || err).slice(0, 120)}).`;
+        }
+
+        let voizDayData = null;
+        if (isVoizConfigured(process.env)) {
+          let cachedVoiz = voizCache.get(cacheKey);
+          if (stale(cachedVoiz)) {
+            try {
+              voizCache.set(cacheKey, { at: Date.now(), data: await fetchVoizClients({ env: process.env, fetch: vendorRegistry.fetch, from: `${day}T00:00:00+05:30`, to: `${nextDay}T00:00:00+05:30` }) });
+            } catch (err) {
+              voizCache.set(cacheKey, { at: Date.now(), data: { error: String(err.message || err).replace(/vzp_[A-Za-z0-9_-]+/g, 'vzp_…') } });
+            }
+            cachedVoiz = voizCache.get(cacheKey);
+          }
+          voizDayData = cachedVoiz.data;
+        }
+
+        const resultDay = computeClientBurn({
+          config: configDay, usdInr: usdInrDay, sarvam: sarvamDay, vobiz: vob?.data?.vendor || null, vobizNumbers: vob?.data?.numbers || null,
+          aws: awsDay, livekit: null, others: [], voiz: voizDayData, awsReason: awsReasonDay, period: 'day',
+        });
+        if (sarvamDay?.missing?.length) resultDay.gaps.unshift(`Sarvam: ${day} is not loaded for ${sarvamDay.missing.join(', ')} (only this month and the last 30 days are kept), so Sarvam is missing for them.`);
+        if (awsDay) resultDay.assumptions.push(`AWS ${day}: Cost Explorer days run on UTC (5:30 am IST to 5:30 am IST the next day), so AWS is shifted 5.5 hours from the other services. Split across products using today\u2019s resources.`);
+        const payloadDay = {
+          ...resultDay,
+          usdInr: usdInrDay,
+          month: day.slice(0, 7),
+          date: day,
+          configSource: configDay.source,
+          vobizNumbers: vob?.data?.numbers ? { numbers: vob.data.numbers.numbers, mapped: Object.keys(configDay.vobizNumbers || {}), unexplainedCallCostInr: vob.data.numbers.unexplainedCallCostInr } : null,
+          generatedAt: new Date().toISOString(),
+        };
+        await snapshotStore.write(snapKeyDay, payloadDay).catch(() => {});
+        return res.json({ ...payloadDay, demo: false, snapshotAt: null });
+      }
+
+      // ?month=YYYY-MM (IST). Default: this month. A past month is collected as of its last day; AWS is not
+      // available for past months yet (Cost Explorer is read for the current month only).
+      const nowReal = vendorRegistry.now();
+      const currentMonth = new Date(nowReal.getTime() + 330 * 60_000).toISOString().slice(0, 7);
+      const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.month || '')) ? String(req.query.month) : currentMonth;
+      if (month > currentMonth) return res.status(400).json({ error: 'That month has not started yet.' });
+      const isPast = month < currentMonth;
+      const [yy, mm] = month.split('-').map(Number);
+      const asOf = isPast ? new Date(Date.UTC(yy, mm, 0, 12, 0, 0)) : null; // last day of that month, 17:30 IST
+      const monthEnd = new Date(Date.UTC(yy, mm, 1)).toISOString().slice(0, 10); // first day of the next month
+      const snapKey = isPast ? `clients-${month}` : 'clients';
+      if (state.demoMode) {
+        const snap = await snapshotStore.read(snapKey);
+        if (!snap) return res.status(404).json({ error: 'No saved client view yet. Switch to Live once to capture it.', demo: true });
+        return res.json({ ...snap.data, demo: true, snapshotAt: snap.savedAt });
+      }
+      const forceRefresh = req.query.forceRefresh === 'true';
+      const config = loadClientConfig();
+      const usdInr = Number(process.env.USD_INR) || 88;
+      const vendorData = await vendorRegistry.collectAll({ forceRefresh, now: asOf });
+      const byId = Object.fromEntries(vendorData.vendors.map((v) => [v.id, v]));
+
+      let vobizNumbers = null;
+      if (byId.vobiz?.status === 'ok') {
+        const cached = vobizNumbersCache.get(month);
+        if (!cached || forceRefresh || Date.now() - cached.at > 10 * 60_000) {
+          const ctx = {
+            env: vendorRegistry.env,
+            fetch: vendorRegistry.fetch,
+            now: asOf || nowReal,
+            store: vendorRegistry.store,
+            extraNumbers: Object.values(config.vobizNumbers || {}).map((v) => v?.number).filter(Boolean),
+          };
+          const data = await vobizByNumber(ctx).catch(() => null);
+          if (data) vobizNumbersCache.set(month, { at: Date.now(), data });
+        }
+        vobizNumbers = vobizNumbersCache.get(month)?.data || null;
+      }
+
+      let aws = null;
+      let awsReason = null;
+      try {
+        const credentials = await credentialDetector();
+        const accountId = credentials.accountId || 'default';
+        const monthCosts = isPast ? costService.getMonthCosts({ month, accountId, forceRefresh }) : null; // one call serves gross and net
+        const [gross, net, inventory] = isPast
+          ? await Promise.all([
+              monthCosts.then((m) => ({ mtdTotal: m.grossUsd, serviceBreakdown: m.services })),
+              monthCosts.then((m) => ({ mtdTotal: m.netUsd })),
+              getCachedInventory({ regions: activeDefaultRegions }),
+            ])
+          : await Promise.all([
+              costService.getCosts({ demoMode: false, accountId, excludeCredits: true }),
+              costService.getCosts({ demoMode: false, accountId, excludeCredits: false }),
+              getCachedInventory({ regions: activeDefaultRegions }),
+            ]);
+        aws = {
+          grossUsd: gross.mtdTotal,
+          netUsd: net.mtdTotal,
+          services: (gross.serviceBreakdown || []).map((s) => ({ service: s.service, cost: s.cost })),
+          resources: (inventory.resources || []).map((r) => ({ product: r.product, service: r.service, serviceName: r.serviceName, estimatedMonthlyUsd: r.estimatedMonthlyUsd })),
+        };
+      } catch (err) {
+        aws = null; // reported as a gap, with the reason
+        awsReason = /expired|sso|token/i.test(String(err?.message)) ? 'your AWS sign-in has expired (run aws sso login), so AWS is missing from every client.' : `could not be read (${String(err?.message || err).slice(0, 120)}).`;
+      }
+
+      const others = ['interakt', 'elevenlabs']
+        .map((id) => byId[id] || (id === 'interakt' ? { id, name: 'Interakt', status: 'not_configured' } : null))
+        .filter(Boolean)
+        .map((v) => {
+          const owner = config.otherServices?.[v.id];
+          const ownerName = owner ? (config.clients || []).find((c) => c.id === owner)?.name : null;
+          return { name: v.name, status: v.status, usedBy: ownerName || null };
+        });
+
+      // Voiz platform: this month's campaigns and billing per client (IST month start to tomorrow).
+      let voiz = null;
+      if (isVoizConfigured(process.env)) {
+        const cachedVoiz = voizCache.get(month);
+        if (!cachedVoiz || forceRefresh || Date.now() - cachedVoiz.at > 10 * 60_000) {
+          try {
+            voizCache.set(month, { at: Date.now(), data: await fetchVoizClients({ env: process.env, fetch: vendorRegistry.fetch, from: `${month}-01T00:00:00+05:30`, to: `${monthEnd}T00:00:00+05:30` }) });
+          } catch (err) {
+            voizCache.set(month, { at: Date.now(), data: { error: String(err.message || err).replace(/vzp_[A-Za-z0-9_-]+/g, 'vzp_…') } });
+          }
+        }
+        voiz = voizCache.get(month).data;
+      }
+
+      const result = computeClientBurn({ config, usdInr, sarvam: byId['sarvam-voice'], vobiz: byId.vobiz, vobizNumbers, aws, livekit: byId.livekit, others, voiz, awsReason });
+      if (isPast && aws) result.assumptions.push(`AWS ${month}: cost is real (Cost Explorer, UTC days). It is split across products using TODAY\u2019s resources, because past inventory is not stored.`);
+      const payload = {
+        ...result,
+        usdInr,
+        month,
+        configSource: config.source,
+        vobizNumbers: vobizNumbers
+          ? { numbers: vobizNumbers.numbers, mapped: Object.keys(config.vobizNumbers || {}), unexplainedCallCostInr: vobizNumbers.unexplainedCallCostInr }
+          : null,
+        generatedAt: new Date().toISOString(),
+      };
+      await snapshotStore.write(snapKey, payload).catch(() => {});
+      res.json({ ...payload, demo: false, snapshotAt: null });
     } catch (err) {
       next(err);
     }

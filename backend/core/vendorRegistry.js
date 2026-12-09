@@ -45,6 +45,20 @@ export function normalizeVendorResult(raw = {}) {
     series: Array.isArray(raw.series) ? raw.series.map((s) => ({ day: s.day, inr: num(s.inr) ?? 0 })) : [],
     byProduct: raw.byProduct && typeof raw.byProduct === 'object' ? raw.byProduct : {},
     hourly: Array.isArray(raw.hourly) ? raw.hourly : [],
+    // Spend for the summary table: today (so far), the last 7 complete days, and this month. null = not known.
+    periods: {
+      todayInr: num(raw.periods?.todayInr),
+      last7Inr: num(raw.periods?.last7Inr),
+      monthInr: num(raw.periods?.monthInr ?? raw.spendInr),
+    },
+    // Small tables shown on the card, e.g. talk time per agent: [{ title, columns: [...], rows: [[...]] }]
+    tables: Array.isArray(raw.tables) ? raw.tables.filter((t) => t && Array.isArray(t.columns) && Array.isArray(t.rows)) : [],
+    // Day-by-day spend for the timeline chart: [{ day: 'YYYY-MM-DD', inr: number|null }]. null = that day is not loaded yet.
+    timeline: Array.isArray(raw.timeline)
+      ? raw.timeline.filter((t) => t && /^\d{4}-\d{2}-\d{2}$/.test(String(t.day))).map((t) => ({ day: t.day, inr: num(t.inr) }))
+      : [],
+    // Per-unit split used by the client view (e.g. Sarvam per agent). Shape is vendor specific.
+    allocation: raw.allocation && typeof raw.allocation === 'object' ? raw.allocation : null,
     warnings: Array.isArray(raw.warnings) ? raw.warnings : [],
     notes: Array.isArray(raw.notes) ? raw.notes : [],
     unverified: Array.isArray(raw.unverified) ? raw.unverified : [],
@@ -67,6 +81,7 @@ export class VendorRegistry {
     this.now = now;
     this.vendors = new Map();
     this.cache = null;
+    this.detailCache = new Map();
   }
 
   async loadVendors() {
@@ -97,9 +112,9 @@ export class VendorRegistry {
     return keys.length === 0 || keys.every((k) => String(this.env[k] || '').trim() !== '');
   }
 
-  async collectOne(vendor) {
+  async collectOne(vendor, { now = null } = {}) {
     const started = Date.now();
-    const base = { id: vendor.id, name: vendor.name, category: vendor.category || 'Other', mode: vendor.mode || 'api' };
+    const base = { id: vendor.id, name: vendor.name, category: vendor.category || 'Other', mode: vendor.mode || 'api', hasDetail: typeof vendor.detail === 'function' };
     const secrets = [...(vendor.envKeys || []), ...(vendor.secretKeys || [])].map((k) => this.env[k]);
     const manual = await this.store.getManual(vendor.id);
 
@@ -113,7 +128,7 @@ export class VendorRegistry {
       const raw = await vendor.collect({
         env: this.env,
         fetch: this.fetch,
-        now: this.now(),
+        now: now || this.now(),
         store: this.store,
         manual,
         usdInr: Number(this.env.USD_INR) || 88,
@@ -138,9 +153,10 @@ export class VendorRegistry {
     }
   }
 
-  async collectAll({ forceRefresh = false } = {}) {
-    if (!forceRefresh && this.cache && this.cache.expiresAt > Date.now()) return this.cache.value;
-    const vendors = await Promise.all(Array.from(this.vendors.values()).map((v) => this.collectOne(v)));
+  /** `now` (optional) collects as of another moment, e.g. the end of last month. Such results are not cached. */
+  async collectAll({ forceRefresh = false, now = null } = {}) {
+    if (!now && !forceRefresh && this.cache && this.cache.expiresAt > Date.now()) return this.cache.value;
+    const vendors = await Promise.all(Array.from(this.vendors.values()).map((v) => this.collectOne(v, { now })));
     const totalInr = vendors.reduce((sum, v) => sum + (v.spendInr || 0), 0);
     const value = {
       vendors,
@@ -152,8 +168,35 @@ export class VendorRegistry {
       usdInr: Number(this.env.USD_INR) || 88,
       generatedAt: this.now().toISOString(),
     };
-    this.cache = { value, expiresAt: Date.now() + CACHE_TTL_MS };
+    if (!now) this.cache = { value, expiresAt: Date.now() + CACHE_TTL_MS };
     return value;
+  }
+
+  /** Per-service drill-down (e.g. Vobiz: today and the last 7 days). Loaded on demand and cached for 5 minutes. */
+  async getDetail(id, { forceRefresh = false } = {}) {
+    const vendor = this.vendors.get(id);
+    if (!vendor || typeof vendor.detail !== 'function') {
+      const err = new Error('This service has no detail view.');
+      err.statusCode = 404;
+      throw err;
+    }
+    const hit = this.detailCache.get(id);
+    if (!forceRefresh && hit && hit.expiresAt > Date.now()) return hit.value;
+    if (!this.isConfigured(vendor)) {
+      const err = new Error(`${vendor.name} is not connected. ${vendor.setup || ''}`.trim());
+      err.statusCode = 409;
+      throw err;
+    }
+    const secrets = [...(vendor.envKeys || []), ...(vendor.secretKeys || [])].map((k) => this.env[k]);
+    try {
+      const value = await vendor.detail({ env: this.env, fetch: this.fetch, now: this.now(), store: this.store, usdInr: Number(this.env.USD_INR) || 88 });
+      this.detailCache.set(id, { value, expiresAt: Date.now() + 5 * 60_000 });
+      return value;
+    } catch (cause) {
+      const err = new Error(redactSecrets(cause?.message || 'detail failed', secrets));
+      err.statusCode = 502;
+      throw err;
+    }
   }
 
   invalidate() {

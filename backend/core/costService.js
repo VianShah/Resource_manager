@@ -7,6 +7,7 @@ import {
   GetCostForecastCommand,
 } from '@aws-sdk/client-cost-explorer';
 import { generateDemoBilling, generateDemoCosts } from './demoData.js';
+import { isKvEnabled, kvGetJson, kvSetJson } from './kvBackend.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_CACHE_FILE = path.resolve(__dirname, '../data/cost-cache.json');
@@ -222,6 +223,58 @@ export class CostService {
     };
   }
 
+  /**
+   * One whole calendar month (UTC days, like Cost Explorer), by service: gross = before credits, net = after credits.
+   * Used for a past month in the client and product views. Two Cost Explorer calls (about $0.01 each), cached.
+   * @param {{ month: string, accountId?: string, forceRefresh?: boolean }} opts month is YYYY-MM
+   */
+  async getMonthCosts({ month, accountId = 'default', forceRefresh = false } = {}) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month))) throw new Error('month must be YYYY-MM');
+    const key = `live:${accountId}:month:${month}`;
+    const hit = this.memoryCache.get(key);
+    if (!forceRefresh && hit && hit.expiresAt > Date.now()) return hit.payload;
+    const [y, m] = month.split('-').map(Number);
+    const start = `${month}-01`;
+    const end = formatDateYYYYMMDD(new Date(Date.UTC(y, m, 1))); // exclusive
+    const client = this.ceClientFactory();
+    const query = async (excludeCredits) => {
+      const resp = await client.send(
+        new GetCostAndUsageCommand({
+          TimePeriod: { Start: start, End: end },
+          Granularity: 'MONTHLY',
+          Metrics: ['UnblendedCost'],
+          GroupBy: [{ Type: 'DIMENSION', Key: 'SERVICE' }],
+          ...(excludeCredits ? { Filter: { Not: { Dimensions: { Key: 'RECORD_TYPE', Values: ['Credit', 'Refund'] } } } } : {}),
+        })
+      );
+      const services = {};
+      let total = 0;
+      for (const bucket of resp.ResultsByTime || []) {
+        for (const g of bucket.Groups || []) {
+          const amt = Number(g.Metrics?.UnblendedCost?.Amount || 0);
+          const name = g.Keys?.[0] || 'Other';
+          services[name] = (services[name] || 0) + amt;
+          total += amt;
+        }
+      }
+      return { total, services };
+    };
+    const [gross, net] = await Promise.all([query(true), query(false)]);
+    const r2 = (n) => Math.round(n * 100) / 100;
+    const payload = {
+      month,
+      grossUsd: r2(gross.total),
+      netUsd: r2(net.total),
+      services: Object.entries(gross.services)
+        .map(([service, cost]) => ({ service, cost: r2(cost) }))
+        .filter((x) => Math.abs(x.cost) >= 0.005)
+        .sort((a, z) => z.cost - a.cost),
+    };
+    const cachedAt = Date.now();
+    this.memoryCache.set(key, { cachedAt, expiresAt: cachedAt + this.ttlMs, payload });
+    return payload;
+  }
+
   async #fetchLiveAwsCosts({ excludeCredits = true } = {}) {
     const client = this.ceClientFactory();
     const now = new Date();
@@ -238,13 +291,13 @@ export class CostService {
 
     const creditFilter = excludeCredits
       ? {
-          Not: {
-            Dimensions: {
-              Key: 'RECORD_TYPE',
-              Values: ['Credit', 'Refund'],
-            },
+        Not: {
+          Dimensions: {
+            Key: 'RECORD_TYPE',
+            Values: ['Credit', 'Refund'],
           },
-        }
+        },
+      }
       : undefined;
 
     let usageResponse;
@@ -417,8 +470,9 @@ export class CostService {
     if (this.diskLoaded) return;
     this.diskLoaded = true;
     try {
-      const raw = await fs.readFile(this.cacheFilePath, 'utf8');
-      const parsed = JSON.parse(raw);
+      const parsed = isKvEnabled()
+        ? (await kvGetJson('cost-cache')) || {}
+        : JSON.parse(await fs.readFile(this.cacheFilePath, 'utf8'));
       const now = Date.now();
       for (const [key, entry] of Object.entries(parsed)) {
         if (entry?.expiresAt && entry.expiresAt > now && entry.payload) {
@@ -432,8 +486,12 @@ export class CostService {
 
   async #persistDiskCache() {
     try {
-      await fs.mkdir(path.dirname(this.cacheFilePath), { recursive: true });
       const serializable = Object.fromEntries(this.memoryCache.entries());
+      if (isKvEnabled()) {
+        await kvSetJson('cost-cache', serializable);
+        return;
+      }
+      await fs.mkdir(path.dirname(this.cacheFilePath), { recursive: true });
       await fs.writeFile(this.cacheFilePath, JSON.stringify(serializable, null, 2), 'utf8');
     } catch {
       // Non-fatal if filesystem is read-only; memory cache remains active

@@ -291,12 +291,12 @@ export default function ResourceTable({
     'cp-subcard rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 outline-none transition hover:border-zinc-600 focus:border-[#FF9900]';
 
   return (
-    <section className="cp-card overflow-hidden rounded-xl" aria-label="Resource Inventory">
+    <section id="resource-inventory" className="cp-card overflow-hidden rounded-2xl" aria-label="Resource Inventory">
       {/* Compact Single-Row Filter Toolbar */}
-      <div className="space-y-3 border-b border-zinc-800 p-4">
+      <div className="space-y-3 border-b border-[var(--cp-border)] p-4 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-baseline gap-2.5">
-            <h2 className="text-sm font-semibold text-zinc-100">Resource Inventory</h2>
+            <h2 className="font-display text-sm font-semibold text-zinc-100">Resource Inventory</h2>
             <span className="font-mono text-xs text-zinc-400 tabular-nums">
               {filteredResources.length} of {resources.length}
             </span>

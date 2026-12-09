@@ -32,8 +32,9 @@ export function fetchResources({ regions = [], services = [], product = '', sear
   return requestJson(`/api/resources${qs ? `?${qs}` : ''}`);
 }
 
-export function fetchProducts({ regions = [], excludeCredits = true } = {}) {
+export function fetchProducts({ regions = [], excludeCredits = true, month = null } = {}) {
   const params = new URLSearchParams();
+  if (month) params.set('month', month);
   if (regions.length > 0) params.set('regions', regions.join(','));
   params.set('excludeCredits', String(Boolean(excludeCredits)));
   const qs = params.toString();
@@ -64,6 +65,19 @@ export function fetchBilling({ forceRefresh = false } = {}) {
 
 export function fetchVendors({ forceRefresh = false } = {}) {
   return requestJson(`/api/vendors${forceRefresh ? '?forceRefresh=true' : ''}`);
+}
+
+export function fetchClients({ forceRefresh = false, month = null, date = null } = {}) {
+  const params = new URLSearchParams();
+  if (forceRefresh) params.set('forceRefresh', 'true');
+  if (date) params.set('date', date);
+  else if (month) params.set('month', month);
+  const qs = params.toString();
+  return requestJson(`/api/clients${qs ? `?${qs}` : ''}`);
+}
+
+export function fetchVendorDetail(id, { forceRefresh = false } = {}) {
+  return requestJson(`/api/vendors/${encodeURIComponent(id)}/detail${forceRefresh ? '?forceRefresh=true' : ''}`);
 }
 
 export function fetchDeployments({ regions = [] } = {}) {

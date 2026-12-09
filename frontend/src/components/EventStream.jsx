@@ -29,13 +29,13 @@ export default function EventStream({ events = [], deployments = [], onClear }) 
   }, [events, deployments]);
 
   return (
-    <section className="cp-card rounded-xl" aria-label="Activity and Deployments Log">
-      <div className="flex items-center justify-between px-5 py-3">
+    <section className="cp-card rounded-2xl" aria-label="Activity and Deployments Log">
+      <div className="flex items-center justify-between px-5 py-3.5">
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
           aria-expanded={expanded}
-          className="flex items-center gap-2.5 text-left text-xs font-medium text-zinc-300 hover:text-zinc-100"
+          className="flex items-center gap-2.5 text-left font-display text-xs font-medium text-zinc-300 hover:text-zinc-100"
         >
           <span>Activity &amp; Recent Deployments</span>
           <span className="font-mono text-zinc-400 tabular-nums">
