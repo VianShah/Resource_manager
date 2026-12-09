@@ -232,7 +232,7 @@ export function registerTools(server, self, { env = process.env } = {}) {
         A = fold(a_from, a_to); B = fold(b_from, b_to);
       } else {
         const p = await awsProducts();
-        const fold = (from, to) => { const o = {}; for (const d of (p.historicalDailyProductSpend || []).filter((x) => x.date >= from && x.date <= to)) for (const [k, v] of Object.entries(d)) if (k !== 'date' && typeof v === 'number') o[k] = (o[k] || 0) + v; return o; };
+        const fold = (from, to) => { const o = {}; for (const d of (p.historicalDailyProductSpend || []).filter((x) => x.date >= from && x.date <= to)) for (const [k, v] of Object.entries(d)) if (!['date', 'total'].includes(k) && typeof v === 'number') o[k] = (o[k] || 0) + v; return o; };
         A = fold(a_from, a_to); B = fold(b_from, b_to);
       }
       gaps.push('AWS days are UTC and AWS posts about a day late; the last day may be incomplete.');
@@ -278,7 +278,7 @@ export function registerTools(server, self, { env = process.env } = {}) {
     if (group === 'product') {
       const p = await awsProducts();
       daily = (p.historicalDailyProductSpend || []).filter((d) => d.date >= r.from && d.date <= r.to);
-      for (const d of daily) for (const [k, v] of Object.entries(d)) if (k !== 'date' && typeof v === 'number') { rows.push({ date: d.date, product: k, usd: r2(v) }); totals[k] = (totals[k] || 0) + v; }
+      for (const d of daily) for (const [k, v] of Object.entries(d)) if (!['date', 'total'].includes(k) && typeof v === 'number') { rows.push({ date: d.date, product: k, usd: r2(v) }); totals[k] = (totals[k] || 0) + v; }
     } else {
       const c = await awsCosts();
       daily = awsDaily(c, r.from, r.to);
@@ -444,8 +444,8 @@ export function registerTools(server, self, { env = process.env } = {}) {
       unit = 'USD';
       if (target === 'aws_product') {
         const p = await awsProducts();
-        const key = Object.keys((p.historicalDailyProductSpend || [])[0] || {}).find((k) => k !== 'date' && k.toLowerCase() === String(name || '').toLowerCase());
-        if (!key) return { answer: [`Name a product: ${Object.keys((p.historicalDailyProductSpend || [])[0] || {}).filter((k) => k !== 'date').join(', ')}.`] };
+        const key = Object.keys((p.historicalDailyProductSpend || [])[0] || {}).find((k) => !['date', 'total'].includes(k) && k.toLowerCase() === String(name || '').toLowerCase());
+        if (!key) return { answer: [`Name a product: ${Object.keys((p.historicalDailyProductSpend || [])[0] || {}).filter((k) => !['date', 'total'].includes(k)).join(', ')}.`] };
         label = `AWS ${key}`;
         hist = (p.historicalDailyProductSpend || []).map((d) => ({ date: d.date, value: Number(d[key] || 0) }));
       } else {
@@ -554,7 +554,7 @@ export function registerTools(server, self, { env = process.env } = {}) {
       color = 'series';
       if (what === 'aws_by_product') {
         const p = await awsProducts();
-        for (const d of (p.historicalDailyProductSpend || []).filter((q) => q.date >= r.from && q.date <= r.to)) for (const [k, v] of Object.entries(d)) if (k !== 'date' && typeof v === 'number') rows.push({ date: d.date, value: r2(v), series: k });
+        for (const d of (p.historicalDailyProductSpend || []).filter((q) => q.date >= r.from && q.date <= r.to)) for (const [k, v] of Object.entries(d)) if (!['date', 'total'].includes(k) && typeof v === 'number') rows.push({ date: d.date, value: r2(v), series: k });
         title = 'AWS per product per day (USD)';
       } else {
         const c = await awsCosts();

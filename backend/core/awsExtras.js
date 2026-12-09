@@ -25,6 +25,7 @@ const NO_CREDITS = { Not: { Dimensions: { Key: 'RECORD_TYPE', Values: ['Credit',
 export function explainAwsError(err, what) {
   const name = String(err?.name || err?.Code || '');
   const msg = String(err?.message || err);
+  if (/hourly/i.test(what) && /AccessDenied|not authorized|granularity|hourly/i.test(name + msg)) return `${what}: not available. Either hourly granularity is not switched on (AWS Billing > Cost Management preferences > hourly granularity, paid, FOR FOUNDER REVIEW) or the policy lacks ce:GetCostAndUsage. Data appears about 24 hours after switching on.`;
   if (/AccessDenied|UnauthorizedOperation|not authorized/i.test(name + msg)) return `${what}: permission missing on the cloudpulse-readonly policy (${msg.match(/perform: ([\w:-]+)/)?.[1] || name}).`;
   if (/OptInRequired|not (yet )?opted in|enroll/i.test(name + msg)) return `${what}: AWS Compute Optimizer is not switched on for this account (free; turn it on in the Compute Optimizer console).`;
   if (/hourly|granularity/i.test(msg)) return `${what}: hourly cost data is not switched on (AWS Billing > Cost Management preferences > hourly granularity).`;
