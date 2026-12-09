@@ -47,4 +47,10 @@ through it, so the browser login covers the dashboard too. Files: `vercel.json`,
 6. Connect Claude:
    - Claude Code: `claude mcp add --transport http cloudpulse https://<app>.vercel.app/api/mcp --header "Authorization: Bearer <CLOUDPULSE_MCP_TOKEN>"`
    - Claude app (custom connector, no headers): URL `https://<app>.vercel.app/api/mcp/<CLOUDPULSE_MCP_TOKEN>`. Treat this URL as a password.
-   Tools: `client_burn`, `services_spend`, `service_detail`, `aws_costs`, `aws_products`, `health`. All read-only; phone numbers masked.
+   Tools (all read-only; phone numbers masked; every reply is ANSWER, GAPS, DATA):
+   - Clients: `client_burn` (month, day or range), `client_report`, `spend_by_day`, `compare_periods`
+   - AWS: `aws_costs`, `aws_daily`, `aws_hourly`, `aws_products`, `resources`
+   - Patterns and planning: `usage_patterns`, `forecast`, `cost_optimizer`, `chart` (Vega-Lite spec)
+   - Services: `services_spend`, `service_detail`, `health`
+   AWS hourly cost needs "hourly granularity" switched on in AWS Billing (paid; FOR FOUNDER REVIEW). AWS savings advice needs the
+   `CostSavingsAdviceReadOnly` block of `iam-policy-readonly.json`, and Compute Optimizer switched on (free).

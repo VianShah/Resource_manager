@@ -47,6 +47,22 @@
         "ce:GetCostForecast"
       ],
       "Resource": "*"
+    },
+    {
+      "Sid": "CostSavingsAdviceReadOnly",
+      "Effect": "Allow",
+      "Action": [
+        "ce:GetRightsizingRecommendation",
+        "ce:GetSavingsPlansPurchaseRecommendation",
+        "compute-optimizer:GetEnrollmentStatus",
+        "compute-optimizer:GetIdleRecommendations",
+        "compute-optimizer:GetEC2InstanceRecommendations",
+        "compute-optimizer:GetEBSVolumeRecommendations",
+        "compute-optimizer:GetLambdaFunctionRecommendations",
+        "compute-optimizer:GetECSServiceRecommendations",
+        "compute-optimizer:GetRDSDatabaseRecommendations"
+      ],
+      "Resource": "*"
     }
   ]
 }

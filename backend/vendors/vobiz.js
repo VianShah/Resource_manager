@@ -483,3 +483,121 @@ export default {
     };
   },
 };
+
+/** Peak number of calls running at the same time, from [startMs, endMs] pairs. Pure. */
+export function peakConcurrency(intervals) {
+  const ev = [];
+  for (const [s, e] of intervals) {
+    if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) continue;
+    ev.push([s, 1], [e, -1]);
+  }
+  ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]); // an end before a start at the same instant
+  let cur = 0;
+  let peak = 0;
+  for (const [, d] of ev) {
+    cur += d;
+    if (cur > peak) peak = cur;
+  }
+  return peak;
+}
+
+/** Roll one IST day of call records into hours and per-number use. Only last 4 digits are kept. Pure. */
+export function aggregateCallRows(rows) {
+  const hours = Array.from({ length: 24 }, (_, h) => ({ hour: h, calls: 0, answered: 0, billMin: 0, costInr: 0 }));
+  const byNumber = {};
+  const spans = {};
+  const allSpans = [];
+  for (const r of rows) {
+    const startMs = Date.parse(r.start_time || r.created_at || '');
+    const durSec = Math.max(0, Number(r.duration) || 0);
+    const endMs = Date.parse(r.end_time || '') || (Number.isFinite(startMs) ? startMs + durSec * 1000 : NaN);
+    const h = Number.isFinite(startMs) ? new Date(startMs + 330 * 60_000).getUTCHours() : null;
+    const answered = Boolean(r.answer_time) || Number(r.billsec) > 0;
+    const cost = Number(r.total_cost ?? r.cost) || 0;
+    const billMin = (Number(r.billsec) || 0) / 60;
+    if (h !== null) {
+      const b = hours[h];
+      b.calls += 1;
+      if (answered) b.answered += 1;
+      b.billMin += billMin;
+      b.costInr += cost;
+    }
+    const outbound = String(r.call_direction || 'outbound').toLowerCase() === 'outbound';
+    const ours = String(outbound ? r.caller_id_number : r.destination_number || '').replace(/[^\d]/g, '');
+    if (ours.length >= 6) {
+      const k = ours.slice(-4);
+      const n = (byNumber[k] ||= { last4: k, calls: 0, outbound: 0, inbound: 0, answered: 0, billMin: 0, costInr: 0, peakConcurrent: 0 });
+      n.calls += 1;
+      n[outbound ? 'outbound' : 'inbound'] += 1;
+      if (answered) n.answered += 1;
+      n.billMin += billMin;
+      n.costInr += cost;
+      if (durSec > 0 && Number.isFinite(startMs)) (spans[k] ||= []).push([startMs, endMs]);
+    }
+    if (durSec > 0 && Number.isFinite(startMs)) allSpans.push([startMs, endMs]);
+  }
+  for (const [k, list] of Object.entries(spans)) byNumber[k].peakConcurrent = peakConcurrency(list);
+  const round = (o) => { o.billMin = Math.round(o.billMin); o.costInr = Math.round(o.costInr * 100) / 100; return o; };
+  hours.forEach(round);
+  Object.values(byNumber).forEach(round);
+  return { v: 1, calls: rows.length, peakConcurrent: peakConcurrency(allSpans), hours, numbers: Object.values(byNumber) };
+}
+
+/**
+ * One IST day of Vobiz call records, rolled up (hours, numbers, peak simultaneous calls).
+ * Finished days are kept in the store, so each day is paged from Vobiz once.
+ */
+export async function vobizCallsDay({ env, fetch, store, day, today }) {
+  if (store && day < today) {
+    const cached = (await store.getDaily('vobiz', 'calls'))[day];
+    if (cached?.v === 1 && cached.final) return cached;
+  }
+  const base = (env.VOBIZ_BASE_URL || 'https://api.vobiz.ai').replace(/\/$/, '');
+  const id = env.VOBIZ_AUTH_ID;
+  const headers = { 'X-Auth-ID': id, 'X-Auth-Token': env.VOBIZ_AUTH_TOKEN, Accept: 'application/json' };
+  const rows = [];
+  let capped = false;
+  for (let page = 1; page <= 30; page += 1) {
+    const resp = await fetch(`${base}/api/v1/Account/${encodeURIComponent(id)}/cdr?start_date=${day}&end_date=${addDays(day, 1)}&per_page=1000&page=${page}`, { headers });
+    if (resp.status === 401 || resp.status === 403) throw new Error(`Vobiz: credentials rejected (HTTP ${resp.status})`);
+    if (!resp.ok) throw new Error(`Vobiz: HTTP ${resp.status}`);
+    const body = await resp.json();
+    const batch = body?.data || [];
+    rows.push(...batch);
+    if (batch.length < 1000) break;
+    if (page === 30) capped = true;
+  }
+  const agg = { ...aggregateCallRows(rows), day, capped, final: day < today };
+  if (store && day < today) await store.setDaily('vobiz', 'calls', day, agg);
+  return agg;
+}
+
+/** Rented numbers (last 4 digits only), monthly fee, rented channels, tags, plus this month's channel rental. */
+export async function vobizNumbersList({ env, fetch, today }) {
+  const base = (env.VOBIZ_BASE_URL || 'https://api.vobiz.ai').replace(/\/$/, '');
+  const id = env.VOBIZ_AUTH_ID;
+  const headers = { 'X-Auth-ID': id, 'X-Auth-Token': env.VOBIZ_AUTH_TOKEN, Accept: 'application/json' };
+  const resp = await fetch(`${base}/api/v1/Account/${encodeURIComponent(id)}/numbers?per_page=200`, { headers });
+  if (!resp.ok) throw new Error(`Vobiz numbers: HTTP ${resp.status}`);
+  const body = await resp.json();
+  const numbers = (body.items || []).map((n) => ({
+    last4: String(n.e164 || '').slice(-4),
+    status: n.status,
+    monthlyFeeInr: num(n.monthly_fee),
+    channels: n.special ? num(n.special_concurrency) || 0 : 0,
+    tags: n.tags || [],
+    purchasedAt: n.purchased_at || null,
+    nextBillingDate: n.next_billing_date ? String(n.next_billing_date).slice(0, 10) : null,
+  }));
+  let channelRentalInr = null;
+  try {
+    const monthStart = `${today.slice(0, 7)}-01`;
+    const q = new URLSearchParams({ from_date: `${addDays(monthStart, -31)}T00:00:00+05:30`, to_date: `${addDays(today, 1)}T00:00:00+05:30`, currency: env.VOBIZ_CURRENCY || 'INR', per_page: '1', page: '1' });
+    const led = await (await fetch(`${base}/api/v1/Account/${encodeURIComponent(id)}/transactions?${q}`, { headers })).json();
+    const row = (led?.summary?.by_reference_type || []).find((r) => r.reference_type === 'channel_rental');
+    if (row) channelRentalInr = num(row.total_debit);
+  } catch {
+    /* rental unknown: reported as null */
+  }
+  return { numbers, channelRentalInr, channelRentalWindow: 'last 31 days + this month' };
+}

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
+import { registerTools, SERVER_INSTRUCTIONS } from './mcpTools.js';
 
 /**
  * MCP endpoint so Claude can read CloudPulse directly (spend, client burn, products, vendors).
@@ -13,8 +14,6 @@ import { z } from 'zod';
  * DPDP: any 10-digit Indian mobile number in a reply is masked to its last 4 digits.
  */
 
-const MONTH = z.string().regex(/^\d{4}-\d{2}$/).describe('Calendar month, YYYY-MM (IST). Omit for this month.');
-const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('One IST day, YYYY-MM-DD.');
 
 const r0 = (n) => (Number.isFinite(Number(n)) ? Math.round(Number(n)) : null);
 
@@ -92,58 +91,8 @@ function tokenOk(req, env) {
 }
 
 function buildServer(self) {
-  const server = new McpServer({ name: 'cloudpulse', version: '1.0.0' });
-  const reply = (obj) => ({ content: [{ type: 'text', text: maskPhones(JSON.stringify(obj, null, 1)) }] });
-  const qs = (params) => {
-    const p = Object.entries(params).filter(([, v]) => v);
-    return p.length ? `?${new URLSearchParams(p).toString()}` : '';
-  };
-  const safe = (fn) => async (args) => {
-    try {
-      return reply(await fn(args || {}));
-    } catch (err) {
-      return { isError: true, content: [{ type: 'text', text: maskPhones(err.message || 'CloudPulse request failed') }] };
-    }
-  };
-
-  server.registerTool('client_burn', {
-    title: 'Client burn and ROI',
-    description: 'Spend per client (and internal testing / unassigned) by service: AWS, Sarvam, Vobiz, Voiz and others. '
-      + 'Fixed vs variable, minutes, cost per minute, Voiz billed vs Voiz own cost, and campaigns (newest first). '
-      + 'All amounts INR. Give month (YYYY-MM) or date (YYYY-MM-DD); neither = this month so far.',
-    inputSchema: { month: MONTH.optional(), date: DAY.optional() },
-  }, safe(async ({ month, date }) => summariseClients(await self.get(`/api/clients${qs({ date, month: date ? null : month })}`))));
-
-  server.registerTool('services_spend', {
-    title: 'Spend by service (vendors)',
-    description: 'Month-to-date spend for each company service (Sarvam, Vobiz, Voiz, ElevenLabs, Interakt, Supabase, Airtel...) with daily/weekly/monthly periods and balances. INR.',
-    inputSchema: {},
-  }, safe(async () => summariseVendors(await self.get('/api/vendors'))));
-
-  server.registerTool('service_detail', {
-    title: 'One service in detail',
-    description: 'Detail for one service by id, e.g. "vobiz" (ledger, numbers, rentals) or "sarvam-voice" (agents, campaigns, timeline).',
-    inputSchema: { id: z.string().regex(/^[a-z0-9-]+$/).describe('Service id, e.g. vobiz, sarvam-voice, elevenlabs') },
-  }, safe(async ({ id }) => compact(await self.get(`/api/vendors/${encodeURIComponent(id)}/detail`))));
-
-  server.registerTool('aws_costs', {
-    title: 'AWS costs',
-    description: 'AWS Cost Explorer: month-to-date total, daily average, previous day, monthly history and cost by AWS service. USD.',
-    inputSchema: {},
-  }, safe(async () => compact(await self.get('/api/costs'))));
-
-  server.registerTool('aws_products', {
-    title: 'AWS cost by product',
-    description: 'AWS cost split across products (Voiz, Kollect, LeadX, Extras) with the AWS services each uses. Optional month YYYY-MM.',
-    inputSchema: { month: MONTH.optional() },
-  }, safe(async ({ month }) => compact(await self.get(`/api/products${qs({ month })}`))));
-
-  server.registerTool('health', {
-    title: 'CloudPulse status',
-    description: 'Whether AWS credentials work, demo vs live mode, and which services are configured.',
-    inputSchema: {},
-  }, safe(async () => compact(await self.get('/api/health'))));
-
+  const server = new McpServer({ name: 'cloudpulse', version: '2.0.0' }, { instructions: SERVER_INSTRUCTIONS });
+  registerTools(server, self);
   return server;
 }
 

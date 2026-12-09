@@ -44,7 +44,7 @@ test('MCP endpoint: off without a token, 401 on a bad token, lists tools with th
     const ok = await fetch(`${base}/api/mcp`, { method: 'POST', headers: { ...headers, Authorization: 'Bearer test-token-123' }, body });
     assert.equal(ok.status, 200);
     const names = (await ok.json()).result.tools.map((t) => t.name);
-    assert.ok(names.includes('client_burn') && names.includes('aws_costs'));
+    assert.ok(['client_burn', 'aws_costs', 'spend_by_day', 'client_report', 'compare_periods', 'aws_daily', 'aws_hourly', 'usage_patterns', 'forecast', 'cost_optimizer', 'chart', 'resources'].every((n) => names.includes(n)), names.join(','));
     const viaPath = await fetch(`${base}/api/mcp/test-token-123`, { method: 'POST', headers, body });
     assert.equal(viaPath.status, 200);
   } finally {

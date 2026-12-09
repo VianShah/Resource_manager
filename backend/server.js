@@ -33,6 +33,7 @@ import { fetchVoizClients, isVoizConfigured } from './core/voizPlatform.js';
 import { createSelfClient } from './core/selfClient.js';
 import { mountMcp } from './core/mcp.js';
 import { isKvEnabled } from './core/kvBackend.js';
+import { mountAnalytics } from './core/analyticsRoutes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -194,6 +195,9 @@ export async function createApp({
       ['costs', '/api/costs?forceRefresh=true'],
       ['products', '/api/products'],
       ['clients', '/api/clients'],
+      // Fill the day-by-day history (finished days are saved once) so trend questions answer fast.
+      ['series', `/api/series?from=${new Date(Date.now() + 330 * 60_000 - 30 * 86_400_000).toISOString().slice(0, 10)}&budgetMs=100000`],
+      ['vobiz-calls', `/api/vobiz/calls?from=${new Date(Date.now() + 330 * 60_000 - 14 * 86_400_000).toISOString().slice(0, 10)}&budgetMs=60000`],
     ];
     const results = {};
     for (const [name, url] of steps) {
@@ -1150,6 +1154,8 @@ export async function createApp({
       next(err);
     }
   });
+
+  mountAnalytics(app, { self, snapshotStore, vendorRegistry, now: () => vendorRegistry.now() });
 
   app.post('/api/vendors/:id/manual', requireIngestToken, async (req, res, next) => {
     try {

@@ -83,6 +83,7 @@ export function aggregateAttempts(rows, rateInr) {
       const units = Math.max(1, Math.ceil(secs / RATES.billingUnitSeconds)); // every connected call is at least one 60s unit
       agg.billedUnits = (agg.billedUnits || 0) + units;
       camp.connected += 1; camp.seconds += secs; camp.billedUnits += units; if (secs > 0) camp.answered += 1;
+      if (hour !== null) { const hb = agg.hourly[hour]; hb.units = (hb.units || 0) + units; if (secs > 0) hb.answered = (hb.answered || 0) + 1; }
       agg.costInr += units * rateInr;
     }
     const st = String(r.goal_overall_status || r.completion_status || (connected ? 'connected' : r.connectivity_status || 'unknown'));
