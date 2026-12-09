@@ -17,3 +17,7 @@ backend/config/clients.json
 # Vercel
 .vercel/
 .env.vercel
+
+# Secrets prepared for pasting into Vercel
+.env.*
+!.env.example
