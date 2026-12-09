@@ -1,10 +1,13 @@
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isKvEnabled, kvGetJson, kvSetJson } from './kvBackend.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULT_FILE = path.resolve(__dirname, '../data/vendor-store.json');
+// Vercel's code folder is read-only: without Redis, fall back to /tmp (kept only while that instance lives).
+export const dataDir = () => (process.env.VERCEL ? path.join(os.tmpdir(), 'cloudpulse') : path.resolve(__dirname, '../data'));
+const DEFAULT_FILE = path.join(dataDir(), 'vendor-store.json');
 const MAX_EVENTS = 50_000;
 const KV_KEY = 'vendor-store';
 const KV_RELOAD_MS = 30_000; // other Vercel instances may have written since we last read
@@ -72,14 +75,23 @@ export class VendorStore {
         this.data = mergeStoreData(remote, this.data);
         await kvSetJson(KV_KEY, this.data);
         this.loadedAt = Date.now();
+      }).catch((err) => {
+        if (!this.warned) console.warn(`[vendor-store] Redis save failed (${err.message}); keeping data in memory only.`);
+        this.warned = true;
       });
       return this.writing;
     }
     const snapshot = JSON.stringify(this.data);
-    this.writing = this.writing.then(async () => {
-      await fs.mkdir(path.dirname(this.file), { recursive: true });
-      await fs.writeFile(this.file, snapshot, 'utf8');
-    });
+    this.writing = this.writing
+      .then(async () => {
+        await fs.mkdir(path.dirname(this.file), { recursive: true });
+        await fs.writeFile(this.file, snapshot, 'utf8');
+      })
+      .catch((err) => {
+        // A disk we cannot write must never stop the numbers: keep them in memory and say so once.
+        if (!this.warned) console.warn(`[vendor-store] cannot save to ${this.file} (${err.code || err.message}); keeping data in memory only.`);
+        this.warned = true;
+      });
     return this.writing;
   }
 

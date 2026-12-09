@@ -56,10 +56,12 @@ export default function App() {
   const [learningStatus, setLearningStatus] = useState(null);
   const [productSummary, setProductSummary] = useState(null);
   const [month, setMonth] = useState(() => monthChoices().current);
-  const [day, setDay] = useState(null); // YYYY-MM-DD (IST) when one day is picked
+  const [day, setDay] = useState(null); // YYYY-MM-DD (IST) when one day is picked (or the first day of a range)
+  const [dayTo, setDayTo] = useState(null); // last day of a range (included); null = one day
   const [productFilter, setProductFilter] = useState('all');
   const [demoMode, setDemoMode] = useState(true);
   const [credentials, setCredentials] = useState(null);
+  const [setupMissing, setSetupMissing] = useState([]); // hosted: settings that are missing, so empty numbers are explained
   const [snapshots, setSnapshots] = useState(null); // when each kind of live data was last captured (demo mode replays these)
   // Hosted (Render) vs a developer laptop: decides whether AWS problems are explained as "add keys in Render" or "run aws sso login".
   const hostedRef = useRef(false);
@@ -152,8 +154,9 @@ export default function App() {
     [selectedRegions, excludeCredits, month]
   );
 
-  function handleChangeDay(nextDay) {
+  function handleChangeDay(nextDay, nextTo = null) {
     setDay(nextDay || null);
+    setDayTo(nextDay && nextTo && nextTo > nextDay ? nextTo : null);
     if (nextDay && nextDay.slice(0, 7) !== month) {
       setMonth(nextDay.slice(0, 7));
       loadProducts({ regions: selectedRegions, nextExcludeCredits: excludeCredits, targetMonth: nextDay.slice(0, 7) });
@@ -162,6 +165,7 @@ export default function App() {
 
   function handleChangeMonth(nextMonth) {
     setDay(null);
+    setDayTo(null);
     setMonth(nextMonth);
     loadProducts({ regions: selectedRegions, nextExcludeCredits: excludeCredits, targetMonth: nextMonth });
   }
@@ -264,6 +268,7 @@ export default function App() {
         setHosted(Boolean(health.hosted));
         setCredentials(health.credentials || null);
         setSnapshots(health.snapshots || null);
+        setSetupMissing(health.hosted ? health.setup?.missing || [] : []);
         if (health.learningCenterLlm) {
           setLearningStatus(health.learningCenterLlm);
         } else {
@@ -576,6 +581,20 @@ export default function App() {
             )}
           </div>
         )}
+        {setupMissing.length > 0 && (
+          <div data-testid="setup-missing" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+            <div className="mb-1 flex items-center gap-2 font-semibold">
+              <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
+              Some numbers are empty because this deployment is missing settings
+            </div>
+            <ul className="ml-6 list-disc space-y-0.5">
+              {setupMissing.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+            <p className="ml-6 mt-1 text-amber-200/80">Add them in Vercel, Settings, Environment Variables, then redeploy.</p>
+          </div>
+        )}
         {banner && (
           <div
             className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
@@ -681,7 +700,7 @@ export default function App() {
           <>
             {/* Home Screen Control Bar: Month Switch + Section Focus */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <MonthSwitch month={month} day={day} onChange={handleChangeMonth} onDay={handleChangeDay} />
+              <MonthSwitch month={month} day={day} dayTo={dayTo} onChange={handleChangeMonth} onDay={handleChangeDay} />
 
               <div className="flex flex-wrap items-center gap-2">
                 <div
@@ -724,12 +743,14 @@ export default function App() {
             </div>
 
             {(homeFocus === 'all' || homeFocus === 'clients') && (
-              <ClientBurnPanel demoMode={demoMode} month={month} date={day} />
+              <ClientBurnPanel demoMode={demoMode} month={month} date={day} dateTo={dayTo} />
             )}
 
             {(homeFocus === 'all' || homeFocus === 'products') && (
               <ProductPortfolioCards
                 month={month === monthChoices().current ? null : month}
+                day={day}
+                dayTo={dayTo}
                 productSummary={productSummary}
                 costs={costs}
                 resources={scopedResources}

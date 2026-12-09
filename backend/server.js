@@ -28,10 +28,11 @@ import { defaultSnapshotStore } from './core/snapshotStore.js';
 import { computeClientBurn } from './core/clientBurn.js';
 import { loadClientConfig } from './core/clientConfig.js';
 import { vobizByNumber, vobizDay } from './vendors/vobiz.js';
-import { sarvamDayAllocation } from './vendors/sarvamvoice.js';
+import { sarvamDayAllocation, daysInRange } from './vendors/sarvamvoice.js';
 import { fetchVoizClients, isVoizConfigured } from './core/voizPlatform.js';
 import { createSelfClient } from './core/selfClient.js';
 import { mountMcp } from './core/mcp.js';
+import { isKvEnabled } from './core/kvBackend.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -94,6 +95,38 @@ function filterResources(resources, { search = '', status = '', product = '' } =
       tagMatch
     );
   });
+}
+
+/**
+ * Which settings this deployment has (names and yes/no only, never values), and what is missing.
+ * Open /api/health on Vercel to see why a number is empty.
+ */
+export function setupReport(env = process.env, { credentialsOk = null, clientsSource = null } = {}) {
+  const has = (...keys) => keys.every((k) => String(env[k] || '').trim() !== '');
+  const missing = [];
+  const storage = isKvEnabled(env) ? 'redis' : env.VERCEL ? 'temporary (/tmp, lost on every cold start)' : 'files (backend/data)';
+  if (env.VERCEL && !isKvEnabled(env)) missing.push('Redis is not connected (Vercel > Storage > Upstash for Redis). Without it Sarvam and Vobiz history restarts on every cold start.');
+  if (!has('AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY') && (env.VERCEL || env.RENDER)) missing.push('AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY are not set, so every AWS figure (products and the AWS share of each client) is empty.');
+  else if (credentialsOk === false) missing.push('AWS keys are set but AWS rejected them, or Cost Explorer is not allowed for this user.');
+  if (!has('SARVAM_APPS_API_KEY', 'SARVAM_APP_IDS')) missing.push('Sarvam is not configured (SARVAM_APPS_API_KEY, SARVAM_APP_IDS).');
+  if (!has('VOBIZ_AUTH_ID', 'VOBIZ_AUTH_TOKEN')) missing.push('Vobiz is not configured (VOBIZ_AUTH_ID, VOBIZ_AUTH_TOKEN).');
+  if (!has('VOIZ_PLATFORM_BASE_URL', 'VOIZ_PLATFORM_KEY')) missing.push('Voiz is not configured (VOIZ_PLATFORM_BASE_URL, VOIZ_PLATFORM_KEY).');
+  if (clientsSource && clientsSource !== 'CLIENTS_JSON' && clientsSource !== 'clients.json') missing.push('CLIENTS_JSON is not set, so clients use placeholder names.');
+  if (env.DEMO_MODE !== 'false' && (env.VERCEL || env.RENDER)) missing.push('DEMO_MODE is not "false": the hosted app replays saved snapshots instead of live numbers.');
+  return {
+    host: env.VERCEL ? 'vercel' : env.RENDER ? 'render' : 'local',
+    storage,
+    configured: {
+      aws: has('AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY') || Boolean(env.AWS_PROFILE),
+      sarvam: has('SARVAM_APPS_API_KEY', 'SARVAM_APP_IDS'),
+      vobiz: has('VOBIZ_AUTH_ID', 'VOBIZ_AUTH_TOKEN'),
+      voiz: has('VOIZ_PLATFORM_BASE_URL', 'VOIZ_PLATFORM_KEY'),
+      clientsJson: has('CLIENTS_JSON'),
+      cron: has('CRON_SECRET'),
+      mcp: has('CLOUDPULSE_MCP_TOKEN'),
+    },
+    missing,
+  };
 }
 
 const isHosted = (env = process.env) => env.NODE_ENV === 'production' || Boolean(env.RENDER) || Boolean(env.VERCEL);
@@ -310,6 +343,7 @@ export async function createApp({
       sseClients: sseEmitter.getClientCount(),
       learningCenterLlm: learningService.getStatus(),
       snapshots: await snapshotStore.summary(),
+      setup: setupReport(process.env, { credentialsOk: Boolean(credentials?.detected), clientsSource: loadClientConfig().source }),
       timestamp: new Date().toISOString(),
     });
   });
@@ -898,14 +932,22 @@ export async function createApp({
     try {
       // ?date=YYYY-MM-DD (IST): one day. Sarvam from the stored daily roll-ups, Vobiz from that day's ledger and call
       // records, AWS from Cost Explorer's daily history (UTC day), Voiz from its API for that day.
-      const dayParam = String(req.query.date || '');
-      if (/^\d{4}-\d{2}-\d{2}$/.test(dayParam)) {
+      // ?from=YYYY-MM-DD&to=YYYY-MM-DD (IST, both included): a date range, summed day by day.
+      const isoDay = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null);
+      const dayParam = isoDay(req.query.date) || isoDay(req.query.from);
+      if (dayParam) {
         const day = dayParam;
+        const toDay = isoDay(req.query.to) && !isoDay(req.query.date) ? isoDay(req.query.to) : day;
+        const isRange = toDay !== day;
         const nowD = vendorRegistry.now();
         const istToday = new Date(nowD.getTime() + 330 * 60_000).toISOString().slice(0, 10);
         if (day > istToday) return res.status(400).json({ error: 'That day has not happened yet.' });
-        const nextDay = new Date(new Date(`${day}T00:00:00Z`).getTime() + 86_400_000).toISOString().slice(0, 10);
-        const snapKeyDay = `clients-day-${day}`;
+        if (toDay < day) return res.status(400).json({ error: 'The end date is before the start date.' });
+        if (toDay > istToday) return res.status(400).json({ error: 'The end date has not happened yet.' });
+        const rangeDays = daysInRange(day, toDay);
+        if (rangeDays.length > 92) return res.status(400).json({ error: 'Pick at most 92 days (Cost Explorer daily history covers about 3 months).' });
+        const nextDay = new Date(new Date(`${toDay}T00:00:00Z`).getTime() + 86_400_000).toISOString().slice(0, 10);
+        const snapKeyDay = isRange ? `clients-range-${day}_${toDay}` : `clients-day-${day}`;
         if (state.demoMode) {
           const snap = await snapshotStore.read(snapKeyDay);
           if (!snap) return res.status(404).json({ error: 'No saved view for that day yet. Switch to Live once to capture it.', demo: true });
@@ -915,20 +957,21 @@ export async function createApp({
         const configDay = loadClientConfig();
         const usdInrDay = Number(process.env.USD_INR) || 88;
         const envDay = vendorRegistry.env;
-        const cacheKey = `day:${day}`;
-        const stale = (entry) => !entry || forceRefreshDay || (day === istToday && Date.now() - entry.at > 10 * 60_000);
+        const cacheKey = isRange ? `range:${day}:${toDay}` : `day:${day}`;
+        const stale = (entry) => !entry || forceRefreshDay || (toDay === istToday && Date.now() - entry.at > 10 * 60_000);
 
-        const sarvamDay = envDay.SARVAM_APPS_API_KEY ? await sarvamDayAllocation({ env: envDay, store: vendorRegistry.store, day }).catch(() => null) : null;
+        const sarvamDay = envDay.SARVAM_APPS_API_KEY ? await sarvamDayAllocation({ env: envDay, store: vendorRegistry.store, day, to: toDay }).catch(() => null) : null;
 
         let vob = vobizNumbersCache.get(cacheKey);
         if (stale(vob) && envDay.VOBIZ_AUTH_ID) {
-          const data = await vobizDay({ env: envDay, fetch: vendorRegistry.fetch, store: vendorRegistry.store, day, extraNumbers: Object.values(configDay.vobizNumbers || {}).map((v) => v?.number).filter(Boolean) }).catch(() => null);
+          const data = await vobizDay({ env: envDay, fetch: vendorRegistry.fetch, store: vendorRegistry.store, day, to: toDay, extraNumbers: Object.values(configDay.vobizNumbers || {}).map((v) => v?.number).filter(Boolean) }).catch(() => null);
           if (data) vobizNumbersCache.set(cacheKey, { at: Date.now(), data });
           vob = vobizNumbersCache.get(cacheKey);
         }
 
         let awsDay = null;
         let awsReasonDay = null;
+        let awsMissingDays = 0;
         try {
           const credentials = await credentialDetector();
           const accountId = credentials.accountId || 'default';
@@ -937,17 +980,22 @@ export async function createApp({
             costService.getCosts({ demoMode: false, accountId, excludeCredits: false }),
             getCachedInventory({ regions: activeDefaultRegions }),
           ]);
-          const gd = (g.historicalDailySpend || g.dailySpend || []).find((d) => d.date === day);
-          const nd = (n.historicalDailySpend || n.dailySpend || []).find((d) => d.date === day);
-          if (gd) {
+          const inRange = (list) => (list || []).filter((d) => d.date >= day && d.date <= toDay);
+          const gds = inRange(g.historicalDailySpend || g.dailySpend);
+          const nds = inRange(n.historicalDailySpend || n.dailySpend);
+          if (gds.length) {
+            const svc = {};
+            for (const d of gds) for (const [k, v] of Object.entries(d.services || {})) svc[k] = (svc[k] || 0) + Number(v || 0);
+            const sumOf = (list) => list.reduce((t, d) => t + Number(d.total || 0), 0);
+            awsMissingDays = rangeDays.length - gds.length;
             awsDay = {
-              grossUsd: gd.total,
-              netUsd: nd ? nd.total : gd.total,
-              services: Object.entries(gd.services || {}).map(([service, cost]) => ({ service, cost })),
+              grossUsd: sumOf(gds),
+              netUsd: nds.length ? sumOf(nds) : sumOf(gds),
+              services: Object.entries(svc).map(([service, cost]) => ({ service, cost })),
               resources: (inventory.resources || []).map((r) => ({ product: r.product, service: r.service, serviceName: r.serviceName, estimatedMonthlyUsd: r.estimatedMonthlyUsd })),
             };
           } else {
-            awsReasonDay = `has no figure for ${day} (Cost Explorer posts about a day late, and only the last 3 months are loaded).`;
+            awsReasonDay = `has no figure for ${isRange ? `${day} to ${toDay}` : day} (Cost Explorer posts about a day late, and only the last 3 months are loaded).`;
           }
         } catch (err) {
           awsReasonDay = /expired|sso|token/i.test(String(err?.message)) ? 'your AWS sign-in has expired (run aws sso login), so AWS is missing from every client.' : `could not be read (${String(err?.message || err).slice(0, 120)}).`;
@@ -969,15 +1017,19 @@ export async function createApp({
 
         const resultDay = computeClientBurn({
           config: configDay, usdInr: usdInrDay, sarvam: sarvamDay, vobiz: vob?.data?.vendor || null, vobizNumbers: vob?.data?.numbers || null,
-          aws: awsDay, livekit: null, others: [], voiz: voizDayData, awsReason: awsReasonDay, period: 'day',
+          aws: awsDay, livekit: null, others: [], voiz: voizDayData, awsReason: awsReasonDay, period: isRange ? 'range' : 'day',
         });
-        if (sarvamDay?.missing?.length) resultDay.gaps.unshift(`Sarvam: ${day} is not loaded for ${sarvamDay.missing.join(', ')} (only this month and the last 30 days are kept), so Sarvam is missing for them.`);
-        if (awsDay) resultDay.assumptions.push(`AWS ${day}: Cost Explorer days run on UTC (5:30 am IST to 5:30 am IST the next day), so AWS is shifted 5.5 hours from the other services. Split across products using today\u2019s resources.`);
+        if (process.env.VERCEL && !isKvEnabled()) resultDay.gaps.unshift('Storage: Redis is not connected on Vercel, so Sarvam day history is short. Connect Upstash for Redis in Vercel > Storage, then redeploy.');
+        if (sarvamDay?.missing?.length) resultDay.gaps.unshift(`Sarvam: ${isRange ? `${day} to ${toDay}` : day} is not fully loaded for ${sarvamDay.missing.join(', ')} (only this month and the last 30 days are kept), so Sarvam is missing for them.`);
+        if (awsDay && awsMissingDays > 0) resultDay.gaps.push(`AWS: ${awsMissingDays} of ${rangeDays.length} days have no Cost Explorer figure yet (it posts about a day late), so AWS covers only the other days.`);
+        if (awsDay) resultDay.assumptions.push(`AWS ${isRange ? `${day} to ${toDay}` : day}: Cost Explorer days run on UTC (5:30 am IST to 5:30 am IST the next day), so AWS is shifted 5.5 hours from the other services. Split across products using today\u2019s resources.`);
         const payloadDay = {
           ...resultDay,
           usdInr: usdInrDay,
           month: day.slice(0, 7),
-          date: day,
+          date: isRange ? null : day,
+          from: day,
+          to: toDay,
           configSource: configDay.source,
           vobizNumbers: vob?.data?.numbers ? { numbers: vob.data.numbers.numbers, mapped: Object.keys(configDay.vobizNumbers || {}), unexplainedCallCostInr: vob.data.numbers.unexplainedCallCostInr } : null,
           generatedAt: new Date().toISOString(),
@@ -1077,6 +1129,10 @@ export async function createApp({
       }
 
       const result = computeClientBurn({ config, usdInr, sarvam: byId['sarvam-voice'], vobiz: byId.vobiz, vobizNumbers, aws, livekit: byId.livekit, others, voiz, awsReason });
+      for (const v of ['sarvam-voice', 'vobiz']) {
+        if (byId[v] && byId[v].status !== 'ok' && byId[v].status !== 'not_configured') result.gaps.unshift(`${byId[v].name || v}: could not be read (${String(byId[v].error || byId[v].status).slice(0, 140)}), so it is missing from every client.`);
+      }
+      if (process.env.VERCEL && !isKvEnabled()) result.gaps.unshift('Storage: Redis is not connected on Vercel, so Sarvam and Vobiz history is rebuilt on every cold start and may be short. Connect Upstash for Redis in Vercel > Storage, then redeploy.');
       if (isPast && aws) result.assumptions.push(`AWS ${month}: cost is real (Cost Explorer, UTC days). It is split across products using TODAY\u2019s resources, because past inventory is not stored.`);
       const payload = {
         ...result,

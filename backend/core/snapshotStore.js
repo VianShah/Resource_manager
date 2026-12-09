@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isKvEnabled, kvGetJson, kvSetJson, kvKeys } from './kvBackend.js';
+import { dataDir } from './vendorStore.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -12,7 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
  * no API keys, no phone numbers.
  */
 export class SnapshotStore {
-  constructor({ dir = process.env.CLOUDPULSE_SNAPSHOT_DIR || path.resolve(__dirname, '../data/snapshots'), useKv = null } = {}) {
+  constructor({ dir = process.env.CLOUDPULSE_SNAPSHOT_DIR || path.join(dataDir(), 'snapshots'), useKv = null } = {}) {
     this.dir = dir;
     this.useKv = useKv; // null = Redis when configured (Vercel), else files
   }

@@ -386,28 +386,53 @@ export default {
  * One IST day for the client view, from the daily roll-ups already stored (no API calls). Only days the card has
  * loaded are available (this month and the last 30 days). Agents without that day are listed in `missing`.
  */
-export async function sarvamDayAllocation({ env, store, day }) {
+/** IST days from `from` to `to`, both included (YYYY-MM-DD). */
+export function daysInRange(from, to) {
+  const out = [];
+  for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`) && out.length < 400; t += 86_400_000) {
+    out.push(new Date(t).toISOString().slice(0, 10));
+  }
+  return out;
+}
+
+/** One IST day, or a range of days (`to` included), from the stored daily roll-ups. No calls to Sarvam. */
+export async function sarvamDayAllocation({ env, store, day, to = null }) {
   const rate = ratePerMinute(env);
   const labels = parseAgentLabels(env.SARVAM_AGENT_LABELS);
   const appIds = String(env.SARVAM_APP_IDS || '').split(',').map((x) => x.trim()).filter(Boolean);
   const r2 = (n) => Math.round(n * 100) / 100;
+  const days = daysInRange(day, to || day);
   const agents = [];
-  const campaigns = [];
+  const campaignsById = new Map();
   const unsplit = [];
   const missing = [];
   for (const appId of appIds) {
     const label = agentLabel(appId, labels);
-    const a = (await store.getDaily('sarvam-voice', appId))[day];
-    if (!a) { missing.push(label); continue; }
-    const units = billedUnits(a);
-    agents.push({ appId, label, attempts: a.attempts, connected: a.connected, answered: a.answered, talkMin: Math.round((a.seconds || 0) / 60), billedMin: units, costInr: r2(units * rate.inr) });
-    if (a.campaigns) {
+    const stored = await store.getDaily('sarvam-voice', appId);
+    const have = days.filter((d) => stored[d]);
+    const gaps = days.filter((d) => !stored[d]);
+    if (!have.length) { missing.push(label); continue; }
+    if (gaps.length) missing.push(`${label} (${gaps.length} of ${days.length} days)`);
+    const sum = { attempts: 0, connected: 0, answered: 0, seconds: 0, units: 0 };
+    let splitUnits = 0;
+    for (const d of have) {
+      const a = stored[d];
+      const units = billedUnits(a);
+      sum.attempts += a.attempts || 0; sum.connected += a.connected || 0; sum.answered += a.answered || 0; sum.seconds += a.seconds || 0; sum.units += units;
+      if (!a.campaigns) continue;
       for (const [cid, c] of Object.entries(a.campaigns)) {
-        campaigns.push({ appId, agentLabel: label, campaignId: cid, attempts: c.attempts, connected: c.connected, answered: c.answered, talkMin: Math.round((c.seconds || 0) / 60), billedMin: c.billedUnits, costInr: r2(c.billedUnits * rate.inr), firstDay: day, lastDay: day });
+        const key = `${appId}|${cid}`;
+        const prev = campaignsById.get(key) || { appId, agentLabel: label, campaignId: cid, attempts: 0, connected: 0, answered: 0, seconds: 0, billedMin: 0, firstDay: d, lastDay: d };
+        prev.attempts += c.attempts || 0; prev.connected += c.connected || 0; prev.answered += c.answered || 0; prev.seconds += c.seconds || 0; prev.billedMin += c.billedUnits || 0;
+        if (d < prev.firstDay) prev.firstDay = d;
+        if (d > prev.lastDay) prev.lastDay = d;
+        campaignsById.set(key, prev);
+        splitUnits += c.billedUnits || 0;
       }
-    } else {
-      unsplit.push({ appId, costInr: r2(units * rate.inr) });
     }
+    agents.push({ appId, label, attempts: sum.attempts, connected: sum.connected, answered: sum.answered, talkMin: Math.round(sum.seconds / 60), billedMin: sum.units, costInr: r2(sum.units * rate.inr) });
+    if (sum.units - splitUnits > 0) unsplit.push({ appId, costInr: r2((sum.units - splitUnits) * rate.inr) });
   }
-  return { status: agents.length ? 'ok' : 'missing', missing, allocation: { period: 'day', rateInr: rate.inr, agents, campaigns, unsplit } };
+  const campaigns = [...campaignsById.values()].map(({ seconds, ...c }) => ({ ...c, talkMin: Math.round(seconds / 60), costInr: r2(c.billedMin * rate.inr) }));
+  return { status: agents.length ? 'ok' : 'missing', missing, allocation: { period: days.length > 1 ? 'range' : 'day', rateInr: rate.inr, agents, campaigns, unsplit } };
 }

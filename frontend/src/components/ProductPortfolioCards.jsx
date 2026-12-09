@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   ChevronDown,
@@ -112,8 +112,12 @@ function ProductTimelineTooltip({ active, payload }) {
   );
 }
 
+const ddMon = (iso) => `${iso.slice(8, 10)}-${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(iso.slice(5, 7)) - 1]}-${iso.slice(0, 4)}`;
+
 export default function ProductPortfolioCards({
   month = null,
+  day = null,
+  dayTo = null,
   productSummary,
   costs = null,
   resources = [],
@@ -123,10 +127,34 @@ export default function ProductPortfolioCards({
   onOpenActionModal,
   onReassignProduct,
 }) {
-  const [historyWindow, setHistoryWindow] = useState('90d'); // '30d' | '90d'
+  const [historyWindow, setHistoryWindow] = useState('90d'); // '30d' | '90d' | 'custom'
+  const [rangeFrom, setRangeFrom] = useState(day || '');
+  const [rangeTo, setRangeTo] = useState(dayTo || day || '');
+
+  // The date picked at the top of the page (one day or a range) drives the drawer too.
+  useEffect(() => {
+    if (day) {
+      setRangeFrom(day);
+      setRangeTo(dayTo || day);
+      setHistoryWindow('custom');
+    }
+  }, [day, dayTo]);
   const [showAllResources, setShowAllResources] = useState(false);
 
   const products = productSummary?.products || [];
+  const hist =
+    productSummary?.historicalDailyProductSpend?.length > 0
+      ? productSummary.historicalDailyProductSpend
+      : productSummary?.dailyProductSpend || [];
+  const histFirst = hist[0]?.date || '';
+  const histLast = hist[hist.length - 1]?.date || '';
+
+  /** USD for one product between two days (both included), from Cost Explorer's daily history (UTC days). */
+  const spendBetween = (productId, from, to) => {
+    const rows = hist.filter((d) => d.date >= from && d.date <= to);
+    return { usd: rows.reduce((t, d) => t + Number(d[productId] || 0), 0), days: rows.length };
+  };
+  const topRange = day ? { from: day, to: dayTo || day } : null;
 
   const productMap = new Map(products.map((p) => [p.id, p]));
   const orderedProducts = PRODUCT_ORDER.map((id) => productMap.get(id)).filter(Boolean);
@@ -148,11 +176,16 @@ export default function ProductPortfolioCards({
 
   const productTimelineData = useMemo(() => {
     if (!activeProduct) return { rows: [], todayLabel: null };
-    const hist =
-      productSummary?.historicalDailyProductSpend?.length > 0
-        ? productSummary.historicalDailyProductSpend
-        : productSummary?.dailyProductSpend || [];
     if (hist.length === 0) return { rows: [], todayLabel: null };
+
+    if (historyWindow === 'custom') {
+      const from = rangeFrom || histLast;
+      const to = rangeTo && rangeTo >= from ? rangeTo : from;
+      const rows = hist
+        .filter((d) => d.date >= from && d.date <= to)
+        .map((d) => ({ date: d.date, label: formatShortDateLabel(d.date), actualDaily: Number(d[activeProduct.id] || 0), forecastDaily: null, isFuture: false, isToday: false }));
+      return { rows, todayLabel: null };
+    }
 
     const sliced = historyWindow === '30d' ? hist.slice(-30) : hist;
     const dailyRows = sliced.map((d, idx) => {
@@ -201,7 +234,7 @@ export default function ProductPortfolioCards({
       return aggregateWeeklyTimeline(dailyRows);
     }
     return { rows: dailyRows, todayLabel: formatShortDateLabel(lastDateStr) };
-  }, [activeProduct, productSummary, historyWindow, costs?.daysInMonth, month]);
+  }, [activeProduct, productSummary, historyWindow, costs?.daysInMonth, month, rangeFrom, rangeTo]);
 
   if (products.length === 0) return null;
 
@@ -283,11 +316,20 @@ export default function ProductPortfolioCards({
                 <div className="mt-4 flex items-baseline justify-between gap-2">
                   <div>
                     <div className="text-[11px] font-medium text-zinc-400">
-                      {month ? 'Month Spend' : 'MTD Spend'}
+                      {topRange
+                        ? topRange.from === topRange.to
+                          ? `Spend ${ddMon(topRange.from)}`
+                          : `Spend ${ddMon(topRange.from)} to ${ddMon(topRange.to)}`
+                        : month
+                          ? 'Month Spend'
+                          : 'MTD Spend'}
                     </div>
                     <div className="mt-0.5 font-mono text-2xl font-bold tracking-tight text-zinc-50 tabular-nums">
-                      {formatUsd(prod.mtdSpend)}
+                      {topRange ? formatUsd(spendBetween(prod.id, topRange.from, topRange.to).usd) : formatUsd(prod.mtdSpend)}
                     </div>
+                    {topRange && spendBetween(prod.id, topRange.from, topRange.to).days === 0 && (
+                      <div className="text-[10px] text-amber-300">No AWS figure for these days yet</div>
+                    )}
                   </div>
                   <div className="text-right">
                     <div className="text-[11px] text-zinc-400">
@@ -359,6 +401,7 @@ export default function ProductPortfolioCards({
                 {[
                   { id: '30d', label: '30D' },
                   { id: '90d', label: month ? '3M' : '3M + Forecast' },
+                  { id: 'custom', label: 'Pick dates' },
                 ].map((opt) => (
                   <button
                     key={opt.id}
@@ -374,6 +417,29 @@ export default function ProductPortfolioCards({
                   </button>
                 ))}
               </div>
+              {historyWindow === 'custom' && (
+                <div className="inline-flex items-center gap-1.5 text-xs text-zinc-400" data-testid="product-range">
+                  <input
+                    type="date"
+                    min={histFirst}
+                    max={histLast}
+                    value={rangeFrom}
+                    onChange={(e) => setRangeFrom(e.target.value)}
+                    aria-label="From"
+                    className="rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-2 py-1 text-xs text-zinc-100 [color-scheme:dark]"
+                  />
+                  to
+                  <input
+                    type="date"
+                    min={rangeFrom || histFirst}
+                    max={histLast}
+                    value={rangeTo}
+                    onChange={(e) => setRangeTo(e.target.value)}
+                    aria-label="To"
+                    className="rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-2 py-1 text-xs text-zinc-100 [color-scheme:dark]"
+                  />
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => onSelectProduct('all')}
@@ -391,7 +457,14 @@ export default function ProductPortfolioCards({
               <div>
                 <div className="mb-2 flex items-center justify-between text-xs">
                   <span className="font-medium text-zinc-200">
-                    {historyWindow === '90d'
+                    {historyWindow === 'custom'
+                      ? (() => {
+                          const from = rangeFrom || histLast;
+                          const to = rangeTo && rangeTo >= from ? rangeTo : from;
+                          const r = spendBetween(activeProduct.id, from, to);
+                          return `${from === to ? ddMon(from) : `${ddMon(from)} to ${ddMon(to)}`}: ${formatUsd(r.usd)} over ${r.days} day${r.days === 1 ? '' : 's'}`;
+                        })()
+                      : historyWindow === '90d'
                       ? month
                         ? 'Weekly Usage (3M)'
                         : 'Weekly Usage & Forecast (3M)'
@@ -400,7 +473,7 @@ export default function ProductPortfolioCards({
                         : 'Daily Usage & 14-Day Forecast'}
                   </span>
                   <span className="text-[11px] text-zinc-400">
-                    Solid = actual{!month ? ' · Dashed = forecast' : ''}
+                    {historyWindow === 'custom' ? 'AWS days run on UTC' : <>Solid = actual{!month ? ' · Dashed = forecast' : ''}</>}
                   </span>
                 </div>
                 <div className="cp-subcard h-[220px] rounded-xl p-3">
@@ -442,7 +515,7 @@ export default function ProductPortfolioCards({
                           dot={historyWindow === '90d' ? { r: 2.5, fill: '#E4E4E7', strokeWidth: 0 } : false}
                           connectNulls={false}
                         />
-                        {!month && (
+                        {!month && historyWindow !== 'custom' && (
                           <Line
                             type="monotone"
                             dataKey="forecastDaily"

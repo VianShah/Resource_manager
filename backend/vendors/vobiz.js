@@ -188,7 +188,7 @@ export async function vobizByNumber({ env, fetch, now, store, extraNumbers = [] 
  * One IST day for the client view: everything debited that day (ledger, with rentals split out as fixed) and the
  * call cost per OUR caller ID (CDR summary filtered by from_number). About 2 + one request per number.
  */
-export async function vobizDay({ env, fetch, store, day, extraNumbers = [] }) {
+export async function vobizDay({ env, fetch, store, day, to = null, extraNumbers = [] }) {
   const base = (env.VOBIZ_BASE_URL || 'https://api.vobiz.ai').replace(/\/$/, '');
   const id = env.VOBIZ_AUTH_ID;
   const headers = { 'X-Auth-ID': id, 'X-Auth-Token': env.VOBIZ_AUTH_TOKEN, Accept: 'application/json' };
@@ -199,7 +199,7 @@ export async function vobizDay({ env, fetch, store, day, extraNumbers = [] }) {
     if (!resp.ok) throw new Error(`Vobiz: HTTP ${resp.status}`);
     return resp.json();
   };
-  const next = addDays(day, 1);
+  const next = addDays(to || day, 1); // end is exclusive: the day after the last day asked for
   const r2 = (n) => Math.round(n * 100) / 100;
   const cdr = (extra = '') => get(`/api/v1/Account/${encodeURIComponent(id)}/cdr?start_date=${day}&end_date=${next}${extra}`);
   const q = new URLSearchParams({ from_date: `${day}T00:00:00+05:30`, to_date: `${next}T00:00:00+05:30`, currency, per_page: '1', page: '1' });
@@ -236,7 +236,7 @@ export async function vobizDay({ env, fetch, store, day, extraNumbers = [] }) {
   return {
     vendor: ledger ? { status: 'ok', spendInr: r2(total), allocation: { ledger: { fixedInr: r2(fixed), variableInr: r2(total - fixed) } } } : { status: 'error', spendInr: null },
     numbers: {
-      period: 'day', from: day, to: day,
+      period: to && to !== day ? 'range' : 'day', from: day, to: to || day,
       totalCalls: num(sm.totalCalls),
       totalCallCostInr: r2(totalCallCost),
       totalBilledMin: Math.round((num(sm.total_billable_seconds) || 0) / 60),

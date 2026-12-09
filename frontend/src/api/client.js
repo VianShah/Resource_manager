@@ -67,10 +67,13 @@ export function fetchVendors({ forceRefresh = false } = {}) {
   return requestJson(`/api/vendors${forceRefresh ? '?forceRefresh=true' : ''}`);
 }
 
-export function fetchClients({ forceRefresh = false, month = null, date = null } = {}) {
+export function fetchClients({ forceRefresh = false, month = null, date = null, to = null } = {}) {
   const params = new URLSearchParams();
   if (forceRefresh) params.set('forceRefresh', 'true');
-  if (date) params.set('date', date);
+  if (date && to && to !== date) {
+    params.set('from', date);
+    params.set('to', to);
+  } else if (date) params.set('date', date);
   else if (month) params.set('month', month);
   const qs = params.toString();
   return requestJson(`/api/clients${qs ? `?${qs}` : ''}`);

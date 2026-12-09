@@ -8,9 +8,10 @@ import {
 } from '@aws-sdk/client-cost-explorer';
 import { generateDemoBilling, generateDemoCosts } from './demoData.js';
 import { isKvEnabled, kvGetJson, kvSetJson } from './kvBackend.js';
+import { dataDir } from './vendorStore.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULT_CACHE_FILE = path.resolve(__dirname, '../data/cost-cache.json');
+const DEFAULT_CACHE_FILE = path.join(dataDir(), 'cost-cache.json');
 
 function formatDateYYYYMMDD(date) {
   return date.toISOString().slice(0, 10);

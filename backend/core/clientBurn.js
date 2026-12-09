@@ -50,7 +50,7 @@ function matchVobizMapping(map, row) {
 
 export function computeClientBurn({ config, usdInr = 88, sarvam = null, vobiz = null, vobizNumbers = null, aws = null, livekit = null, others = [], voiz = null, awsReason = null, period = 'month' }) {
   const cfg = config || {};
-  const periodWord = period === 'day' ? 'this day' : 'this month';
+  const periodWord = period === 'day' ? 'this day' : period === 'range' ? 'in this date range' : 'this month';
   const gaps = [];
   const assumptions = [];
   const buckets = new Map();

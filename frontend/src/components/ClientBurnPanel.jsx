@@ -751,7 +751,9 @@ function AuditDrawer({ mode, data, onClose }) {
  * Home screen: clean client burn cards — tap any card to open the full service, fixed/variable,
  * Voiz ROI, and campaign breakdown drawer.
  */
-export default function ClientBurnPanel({ demoMode, month, date = null }) {
+const ddMonYyyy = (iso) => `${iso.slice(8, 10)}-${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(iso.slice(5, 7)) - 1]}-${iso.slice(0, 4)}`;
+
+export default function ClientBurnPanel({ demoMode, month, date = null, dateTo = null }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -762,7 +764,7 @@ export default function ClientBurnPanel({ demoMode, month, date = null }) {
     async (forceRefresh = false) => {
       setLoading(true);
       try {
-        setData(await fetchClients({ forceRefresh, month, date }));
+        setData(await fetchClients({ forceRefresh, month, date, to: dateTo }));
         setError(null);
       } catch (err) {
         setError(err.message || String(err));
@@ -770,13 +772,13 @@ export default function ClientBurnPanel({ demoMode, month, date = null }) {
         setLoading(false);
       }
     },
-    [month, date]
+    [month, date, dateTo]
   );
 
   useEffect(() => {
     setData(null);
     setSelectedClientId(null);
-  }, [month, date]);
+  }, [month, date, dateTo]);
 
   useEffect(() => {
     load();
@@ -798,7 +800,7 @@ export default function ClientBurnPanel({ demoMode, month, date = null }) {
             Clients Burn
           </h2>
           <span className="text-xs text-zinc-400">
-            {date ? `${date.slice(8, 10)}-${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(date.slice(5, 7)) - 1]}-${date.slice(0, 4)} (one day)` : monthLabel(month)} · Tap any client card to inspect services, margins &amp; campaigns
+            {date ? (dateTo ? `${ddMonYyyy(date)} to ${ddMonYyyy(dateTo)}` : `${ddMonYyyy(date)} (one day)`) : monthLabel(month)} · Tap any client card to inspect services, margins &amp; campaigns
           </span>
         </div>
 
