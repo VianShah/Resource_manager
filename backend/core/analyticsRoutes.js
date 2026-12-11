@@ -51,7 +51,23 @@ async function withBudget(items, limit, budgetMs, fn) {
 }
 
 /** A saved day view is final once it was made 2+ IST days after that day (late Sarvam calls and AWS's one-day lag are in). */
-const isFinal = (snap, day) => Boolean(snap?.savedAt) && istDay(new Date(snap.savedAt)) >= addDays(day, 2);
+// Gaps that mean a source failed for a while (outage, expired sign-in, rate limit, day not loaded yet),
+// as opposed to permanent ones (a client not mapped, a vendor not connected).
+export const TEMPORARY_GAP = /Voiz platform:|could not be read|not connected, failed|not connected or failed|HTTP 5\d\d|sign-in has expired|rate limit|not fully loaded|is not loaded for|Redis is not connected/i;
+
+/**
+ * A saved day view is final once it was made 2+ IST days after that day (late Sarvam calls and AWS's
+ * one-day lag are in) AND no source had a temporary failure. A view saved during an outage is rebuilt,
+ * at most once an hour, and only for 14 days after the day (older data cannot be re-fetched anyway).
+ */
+export function isFinal(snap, day, nowMs = Date.now()) {
+  if (!snap?.savedAt || istDay(new Date(snap.savedAt)) < addDays(day, 2)) return false;
+  const failed = (snap.data?.gaps || []).some((g) => TEMPORARY_GAP.test(g));
+  if (!failed) return true;
+  const tooOld = istDay(new Date(nowMs)) > addDays(day, 14);
+  const triedRecently = nowMs - Date.parse(snap.savedAt) < 3_600_000;
+  return tooOld || triedRecently;
+}
 
 function dayRow(day, data, final) {
   const services = {};

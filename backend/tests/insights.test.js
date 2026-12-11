@@ -98,3 +98,15 @@ test('chart spec and reply format', () => {
   assert.match(txt, /^ANSWER\n- x ₹1\n\nGAPS\n- g\n\nDATA\n/);
   assert.ok(txt.includes('XXXXXX3210'));
 });
+
+test('saved day views are rebuilt when a source failed that day, within limits', async () => {
+  const { isFinal } = await import('../core/analyticsRoutes.js');
+  const now = Date.parse('2026-12-11T06:00:00Z');
+  const ok = { savedAt: '2026-12-10T05:00:00Z', data: { gaps: ['Interakt: not connected (used by X), so it is missing from client totals.'] } };
+  const outage = { savedAt: '2026-12-10T05:00:00Z', data: { gaps: ['Voiz platform: Voiz platform API: HTTP 503'] } };
+  assert.equal(isFinal(ok, '2026-12-05', now), true, 'permanent gaps do not force a rebuild');
+  assert.equal(isFinal(outage, '2026-12-05', now), false, 'outage day is rebuilt');
+  assert.equal(isFinal({ ...outage, savedAt: '2026-12-11T05:30:00Z' }, '2026-12-05', now), true, 'not retried within the hour');
+  assert.equal(isFinal(outage, '2026-11-20', now), true, 'older than 14 days: accepted as is');
+  assert.equal(isFinal({ savedAt: '2026-12-06T05:00:00Z', data: { gaps: [] } }, '2026-12-05', now), false, 'saved too soon after the day');
+});
