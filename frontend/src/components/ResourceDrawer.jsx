@@ -13,6 +13,7 @@ import {
   DollarSign,
 } from 'lucide-react';
 import { StatusBadge, formatUptime } from './ResourceTable.jsx';
+import ConsumptionPanel from './ConsumptionPanel.jsx';
 import { PRODUCT_ORDER, PRODUCT_THEME, ProductBadge } from './ProductPortfolioCards.jsx';
 
 function buildAwsConsoleUrl(resource) {
@@ -141,6 +142,12 @@ export default function ResourceDrawer({
 
         {/* Body */}
         <div className="flex-1 space-y-5 overflow-y-auto p-5 text-xs">
+          <ConsumptionPanel
+            key={`${resource.service}:${resource.id}`}
+            service={resource.service}
+            serviceName={resource.serviceName || ''}
+            resource={{ id: resource.id, name: resource.name }}
+          />
           {/* Quick Actions, Reassign Product & AWS Console Link */}
           <div className="flex flex-wrap items-center gap-2">
             {onReassignProduct && (

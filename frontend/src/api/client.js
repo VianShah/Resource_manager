@@ -181,3 +181,13 @@ export function subscribeToEvents({ onOpen, onError, onConnected, onResourceUpda
     source.close();
   };
 }
+
+export function fetchAwsDrill({ service, serviceName = '', resourceId = '', resourceName = '', granularity = 'DAILY', from = '', to = '' }) {
+  const params = new URLSearchParams({ service, granularity });
+  if (serviceName) params.set('serviceName', serviceName);
+  if (resourceId) params.set('resource', resourceId);
+  if (resourceName) params.set('name', resourceName);
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
+  return requestJson(`/api/aws/drill?${params.toString()}`);
+}

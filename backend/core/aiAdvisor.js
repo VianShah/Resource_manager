@@ -6,6 +6,8 @@
  * - Supports optional future LLM augmentation via LLM_ENABLED=true + LLM_PROVIDER=openai|anthropic|bedrock
  */
 
+import { forecastSeries } from './insights.js';
+
 function computeForecastSeries(costData) {
   const dailySpend = costData?.dailySpend || [];
   const daysElapsed = Math.max(1, costData?.daysElapsed || dailySpend.length || 1);
@@ -74,69 +76,75 @@ function computeForecastSeries(costData) {
   return series;
 }
 
-function computeTimelineSeries(costData) {
-  const historical =
+function computeTimelineSeries(costData, now = new Date()) {
+  const all =
     Array.isArray(costData?.historicalDailySpend) && costData.historicalDailySpend.length > 0
       ? costData.historicalDailySpend
       : costData?.dailySpend || [];
+  // AWS days are UTC and the current day is still being posted: never chart it as actual.
+  const todayUtc = now.toISOString().slice(0, 10);
+  const historical = all.filter((d) => d.date && d.date < todayUtc);
   if (historical.length === 0) return [];
 
-  const recentSlice = historical.slice(-14);
-  const recentMean =
-    recentSlice.reduce((sum, d) => sum + Number(d.total || 0), 0) / Math.max(1, recentSlice.length);
-  const variance =
-    recentSlice.reduce((acc, d) => acc + Math.pow(Number(d.total || 0) - recentMean, 2), 0) /
-    Math.max(1, recentSlice.length);
-  const stdDev = Math.sqrt(variance);
-
-  const daysElapsed = Math.max(1, costData?.daysElapsed || 1);
-  const daysInMonth = Math.max(daysElapsed, costData?.daysInMonth || 30);
-  const remainingMonthDays = Math.max(0, daysInMonth - daysElapsed);
-  const remainingSpend = Math.max(0, Number(costData?.forecastedTotal || 0) - Number(costData?.mtdTotal || 0));
-  const projectedDailyRate =
-    remainingMonthDays > 0 && remainingSpend > 0
-      ? remainingSpend / remainingMonthDays
-      : recentMean;
-
-  const series = [];
-  historical.forEach((day, idx) => {
-    const val = Number(day.total || 0);
+  const series = historical.map((day, idx) => {
     const isLastActual = idx === historical.length - 1;
-    series.push({
+    const val = Number(day.total || 0);
+    return {
       date: day.date,
-      label: day.date?.slice(5) || day.label || `D${idx + 1}`,
+      label: day.date.slice(5),
       actualDaily: val,
       forecastDaily: isLastActual ? val : null,
       forecastRange: isLastActual ? [val, val] : null,
       isFuture: false,
       isToday: isLastActual,
-    });
+    };
   });
 
-  // Project remaining days in month + at least 14 days ahead so the future forecast is always visible
-  const forecastHorizonDays = Math.max(14, remainingMonthDays + 14);
-  const lastDateStr = historical[historical.length - 1]?.date || new Date().toISOString().slice(0, 10);
-  const anchorMs = new Date(`${lastDateStr}T00:00:00Z`).getTime();
-
-  for (let step = 1; step <= forecastHorizonDays; step++) {
-    const dt = new Date(anchorMs + step * 86_400_000);
-    const dateStr = dt.toISOString().slice(0, 10);
-    const wd = dt.getUTCDay();
-    const weekdayAdj = wd === 0 || wd === 6 ? 0.88 : 1.04;
-    const est = Number((Math.max(0, projectedDailyRate) * weekdayAdj).toFixed(2));
-    const margin = Number((stdDev * (0.6 + step * 0.04)).toFixed(2));
+  // Weekday-adjusted level + damped trend from the last 28 complete days (same model as the MCP forecast tool).
+  const fc = forecastSeries(
+    historical.map((d) => ({ date: d.date, value: Number(d.total || 0) })),
+    { horizon: 21 }
+  );
+  for (const d of fc.days) {
     series.push({
-      date: dateStr,
-      label: dateStr.slice(5),
+      date: d.date,
+      label: d.date.slice(5),
       actualDaily: null,
-      forecastDaily: est,
-      forecastRange: [Number(Math.max(0, est - margin).toFixed(2)), Number((est + margin).toFixed(2))],
+      forecastDaily: d.likely,
+      forecastRange: [d.low, d.high],
       isFuture: true,
       isToday: false,
     });
   }
-
   return series;
+}
+
+/** Next 7 days vs the 7 complete days before: how much spend is expected to rise or fall. */
+export function computeRecommendedTrend(costData, now = new Date()) {
+  const todayUtc = now.toISOString().slice(0, 10);
+  const all = costData?.historicalDailySpend?.length ? costData.historicalDailySpend : costData?.dailySpend || [];
+  const hist = all.filter((d) => d.date && d.date < todayUtc).map((d) => ({ date: d.date, value: Number(d.total || 0) }));
+  if (hist.length < 14) return { direction: 'flat', note: 'Under 14 complete days of history: no trend call (VERIFY).' };
+  const prior = hist.slice(-7).reduce((s, p) => s + p.value, 0);
+  const fc = forecastSeries(hist, { horizon: 7 });
+  const next = fc.next.likely;
+  const pctChange = prior > 0 ? Math.round(((next - prior) / prior) * 1000) / 10 : 0;
+  const direction = pctChange > 5 ? 'rise' : pctChange < -5 ? 'fall' : 'flat';
+  return {
+    direction,
+    pctChange,
+    priorWeekUsd: Math.round(prior * 100) / 100,
+    nextWeekUsd: next,
+    nextWeekLowUsd: fc.next.low,
+    nextWeekHighUsd: fc.next.high,
+    method: fc.method,
+    note:
+      direction === 'rise'
+        ? 'Spend expected to rise. Check for new or resized resources before the week starts.'
+        : direction === 'fall'
+          ? 'Spend expected to fall. Estimate only: confirm stopped resources are intended.'
+          : 'Spend expected to stay level.',
+  };
 }
 
 function detectAnomalies(costData) {
@@ -290,6 +298,7 @@ export function getLlmAdapterStatus() {
 export function buildFinOpsInsights({ resources = [], costData = null } = {}) {
   const forecastSeries = computeForecastSeries(costData);
   const timelineSeries = computeTimelineSeries(costData);
+  const recommendedTrend = computeRecommendedTrend(costData);
   const anomalies = detectAnomalies(costData);
   const recommendations = computeRecommendations(resources, costData);
   const savingsOpportunityUsd = Number(
@@ -318,6 +327,7 @@ export function buildFinOpsInsights({ resources = [], costData = null } = {}) {
     generatedAt: new Date().toISOString(),
     forecastSeries,
     timelineSeries,
+    recommendedTrend,
     anomalies,
     recommendations,
     savingsOpportunityUsd,

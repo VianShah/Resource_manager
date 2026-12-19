@@ -68,15 +68,20 @@ export function computeClientBurn({ config, usdInr = 88, sarvam = null, vobiz = 
   const target = (id) => (id && known(id) ? id : 'unassigned');
 
   // fixedInr = the part of grossInr that runs whether or not calls are made (servers, rentals); the rest is variable.
-  function add(id, service, { grossInr = 0, creditsInr = 0, minutes = 0, fixedInr = 0, basis, detail }) {
+  function add(id, service, { grossInr = 0, creditsInr = 0, minutes = 0, fixedInr = 0, basis, detail, resources }) {
     const b = bucket(target(id));
     const key = service.id;
-    const line = b.services.get(key) || { id: service.id, name: service.name, grossInr: 0, creditsInr: 0, minutes: 0, fixedInr: 0, basis, details: [] };
+    const line = b.services.get(key) || { id: service.id, name: service.name, grossInr: 0, creditsInr: 0, minutes: 0, fixedInr: 0, basis, details: [], resources: [] };
     line.grossInr += grossInr;
     line.fixedInr += fixedInr;
     line.creditsInr += creditsInr;
     line.minutes += minutes;
     if (detail) line.details.push(detail);
+    for (const r of resources || []) {
+      const hit = line.resources.find((x) => x.name === r.name && x.product === r.product);
+      if (hit) hit.inr += r.inr;
+      else line.resources.push({ ...r });
+    }
     b.services.set(key, line);
     b.minutes += minutes;
   }
@@ -404,15 +409,28 @@ export function computeClientBurn({ config, usdInr = 88, sarvam = null, vobiz = 
           splitBasis = 'unassigned';
           gaps.push(`AWS product ${product} is not mapped to a client.`);
         }
+        // Resources behind this product's share. Fixed part: each tagged resource, scaled to the real bill (estimates are
+        // list prices). Bedrock part: one line for model usage (AWS bills tokens, not per product or client).
+        const isBed = part.kind === 'Bedrock (usage)';
+        const productRes = isBed
+          ? [{ name: 'Bedrock model usage (all models)', service: 'bedrock', w: 1, note: 'AWS does not split Bedrock usage by product. It is allocated to the product that owns the AgentCore resources. Kollect also calls Bedrock (GLM 5 per its rate card), but that use is not visible here: VERIFY.' }]
+          : (aws.resources || []).filter((r) => !isBedrock(r) && (r.product || 'Extras') === product && Number(r.estimatedMonthlyUsd) > 0)
+              .map((r) => ({ name: r.name || r.id || 'resource', service: r.service || '', w: Number(r.estimatedMonthlyUsd) }));
+        const resTotal = productRes.reduce((sum, r) => sum + r.w, 0);
+        const usedBy = (r) => splits.filter(([, f]) => f > 0).map(([c, f]) => ({ client: target(c), inr: inr * (r.w / resTotal) * f }));
         for (const [client, f] of splits) {
           if (f <= 0) continue;
           const g = inr * f;
+          const resources = resTotal > 0
+            ? productRes.map((r) => ({ name: r.name, service: r.service, product, note: r.note, inr: g * (r.w / resTotal), usedBy: usedBy(r) }))
+            : [];
           add(client, { id: part.kind === 'Bedrock (usage)' ? 'aws-bedrock' : 'aws-fixed', name: `AWS ${part.kind}` }, {
             grossInr: g,
             fixedInr: part.kind === 'Fixed servers and services' ? g : 0,
             creditsInr: g * creditRate,
             basis: splitBasis,
             detail: `${product} ${Math.round(f * 100)}%`,
+            resources,
           });
         }
       }
@@ -468,7 +486,7 @@ export function computeClientBurn({ config, usdInr = 88, sarvam = null, vobiz = 
 
   const finish = (b) => {
     const services = Array.from(b.services.values())
-      .map((s) => ({ ...s, grossInr: r2(s.grossInr), creditsInr: r2(s.creditsInr), netInr: r2(s.grossInr - s.creditsInr), fixedInr: r2(s.fixedInr), variableInr: r2(s.grossInr - s.fixedInr), minutes: Math.round(s.minutes) }))
+      .map((s) => ({ ...s, grossInr: r2(s.grossInr), creditsInr: r2(s.creditsInr), netInr: r2(s.grossInr - s.creditsInr), fixedInr: r2(s.fixedInr), variableInr: r2(s.grossInr - s.fixedInr), minutes: Math.round(s.minutes), resources: (s.resources || []).map((x) => ({ ...x, inr: r2(x.inr), usedBy: (x.usedBy || []).map((u) => ({ clientId: u.client, client: bucket(u.client).name, inr: r2(u.inr) })).sort((p, q) => q.inr - p.inr) })).filter((x) => x.inr > 0).sort((a, b) => b.inr - a.inr) }))
       .filter((s) => s.grossInr > 0 || s.minutes > 0)
       .sort((a, z) => z.grossInr - a.grossInr);
     const grossInr = r2(services.reduce((s, x) => s + x.grossInr, 0));

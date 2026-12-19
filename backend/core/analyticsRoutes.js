@@ -1,4 +1,4 @@
-import { awsHourly, awsAdvice, explainAwsError } from './awsExtras.js';
+import { awsHourly, awsAdvice, awsDrill, explainAwsError } from './awsExtras.js';
 import { vobizCallsDay, vobizNumbersList } from '../vendors/vobiz.js';
 import { daysInRange, parseAgentLabels, agentLabel, billedUnits, ratePerMinute, istDay } from '../vendors/sarvamvoice.js';
 
@@ -182,6 +182,23 @@ export function mountAnalytics(app, { self, snapshotStore, vendorRegistry, now =
       } catch (err) {
         res.json({ from, to, hours: [], note: explainAwsError(err, 'AWS hourly cost') });
       }
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Consumption of one AWS service or one resource by day or hour: GET /api/aws/drill?service=bedrock[&resource=<id>&name=<name>][&granularity=HOURLY&from&to]
+  app.get('/api/aws/drill', async (req, res, next) => {
+    try {
+      const gran = String(req.query.granularity || 'DAILY').toUpperCase() === 'HOURLY' ? 'HOURLY' : 'DAILY';
+      const resource = req.query.resource || req.query.name ? { id: String(req.query.resource || ''), name: String(req.query.name || '') } : null;
+      const { from, to } = range(req, { today: today(), defaultDays: gran === 'HOURLY' ? 2 : 14, maxDays: gran === 'HOURLY' || resource ? 14 : 92 });
+      const service = String(req.query.service || '').slice(0, 60);
+      const serviceName = req.query.serviceName ? String(req.query.serviceName).slice(0, 80) : null;
+      if (!service && !serviceName) return res.status(400).json({ error: 'service is required' });
+      const key = `aws-drill:${service}:${serviceName}:${resource?.id}:${gran}:${from}:${to}`;
+      const out = await cached(key, 20 * 60_000, () => awsDrill({ service, serviceName, resource, from, to, granularity: gran }));
+      res.json(out);
     } catch (err) {
       next(err);
     }

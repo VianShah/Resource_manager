@@ -318,29 +318,13 @@ function BucketCard({ b, total, selected, onSelect }) {
           <div className="truncate font-display text-base font-semibold text-zinc-50 group-hover:text-[#FF9900] transition-colors">
             {b.name}
           </div>
-          <div className="mt-1 flex items-center gap-1.5">
-            <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${meta.badgeCls}`}>
-              {meta.label}
-            </span>
-            {(() => {
-              const v = b.kind === 'client' ? voizVerdict(b.revenueInr, b.voizCostInr) : null;
-              if (!v) return null;
-              return (
-                <span
-                  title={`Voiz calls only. ${v.sentence}`}
-                  className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums ${
-                    v.tone === 'good'
-                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                      : v.tone === 'bad'
-                        ? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-                        : 'border-zinc-700 bg-zinc-800 text-zinc-300'
-                  }`}
-                >
-                  Voiz {v.short.toLowerCase()}
-                </span>
-              );
-            })()}
-          </div>
+          {b.kind !== 'client' && (
+            <div className="mt-1 flex items-center gap-1.5">
+              <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${meta.badgeCls}`}>
+                {meta.label}
+              </span>
+            </div>
+          )}
         </div>
         <span className="shrink-0 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-2 py-0.5 font-mono text-xs font-medium text-zinc-300 tabular-nums">
           {share}%
@@ -356,7 +340,7 @@ function BucketCard({ b, total, selected, onSelect }) {
           </div>
         </div>
 
-        {b.grossInr > 0 && (
+        {b.grossInr > 0 && b.kind === 'client' && (
           <div className="flex items-center justify-between gap-3 text-[11px] text-zinc-400" title="Fixed: servers and number or channel rentals, paid whether or not calls are made. Variable: grows with calls (minutes, AI tokens, call charges).">
             <span>
               Fixed <span className="font-mono font-medium text-zinc-200 tabular-nums">{inr(b.fixedInr)}</span>
@@ -400,8 +384,8 @@ function BucketCard({ b, total, selected, onSelect }) {
       {/* Footer: Minutes & Inspect CTA */}
       <div className="flex w-full items-center justify-between border-t border-[var(--cp-border)] pt-3 text-xs">
         <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
-          {b.minutes ? `${b.minutes.toLocaleString('en-IN')} min` : 'No minutes'}
-          {b.grossPerMinInr !== null ? ` · ${inr2(b.grossPerMinInr)}/min` : ''}
+          {b.kind !== 'client' ? `${b.services.length} services` : b.minutes ? `${b.minutes.toLocaleString('en-IN')} min` : 'No minutes'}
+          {b.kind === 'client' && b.grossPerMinInr !== null ? ` · ${inr2(b.grossPerMinInr)}/min` : ''}
         </span>
         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-300 transition-colors group-hover:text-[#FF9900]">
           <span>Inspect</span>
@@ -427,6 +411,7 @@ function ClientInspectorDrawer({ bucket, buckets, total, month, onSelectBucket, 
 
   const share = total > 0 ? Math.round((bucket.grossInr / total) * 1000) / 10 : 0;
   const meta = kindMeta(bucket.kind);
+  const lean = bucket.kind === 'internal' || bucket.kind === 'unassigned';
   const fixedPct = bucket.grossInr > 0 ? Math.round((bucket.fixedInr / bucket.grossInr) * 100) : 0;
   const varPct = bucket.grossInr > 0 ? Math.max(0, 100 - fixedPct) : 0;
 
@@ -494,30 +479,30 @@ function ClientInspectorDrawer({ bucket, buckets, total, month, onSelectBucket, 
         {/* Body */}
         <div className="flex-1 space-y-6 overflow-y-auto p-6">
           {/* Spend summary: everything this client burned, all services */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className={`grid grid-cols-1 gap-3 ${lean ? '' : 'sm:grid-cols-3'}`}>
             <div className="cp-subcard rounded-xl border-[#FF9900]/35 p-4">
               <div className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">Spend</div>
               <div className="mt-1 font-mono text-2xl font-bold text-zinc-50 tabular-nums">{inr(bucket.grossInr)}</div>
               <div className="mt-0.5 text-[11px] text-zinc-500">All services, this period</div>
             </div>
-            <div className="cp-subcard rounded-xl p-4">
+            {!lean && (<div className="cp-subcard rounded-xl p-4">
               <div className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">Minutes</div>
               <div className="mt-1 font-mono text-2xl font-bold text-zinc-50 tabular-nums">
                 {bucket.minutes ? bucket.minutes.toLocaleString('en-IN') : '—'}
               </div>
               <div className="mt-0.5 text-[11px] text-zinc-500">Billed call minutes</div>
-            </div>
-            <div className="cp-subcard rounded-xl p-4">
+            </div>)}
+            {!lean && (<div className="cp-subcard rounded-xl p-4">
               <div className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">Cost per minute</div>
               <div className="mt-1 font-mono text-2xl font-bold text-zinc-50 tabular-nums">
                 {bucket.grossPerMinInr !== null ? inr2(bucket.grossPerMinInr) : '—'}
               </div>
               <div className="mt-0.5 text-[11px] text-zinc-500">Spend ÷ minutes</div>
-            </div>
+            </div>)}
           </div>
 
           {/* Fixed vs Variable + Unit Economics */}
-          {bucket.grossInr > 0 && (
+          {bucket.grossInr > 0 && !lean && (
             <div
               className="cp-subcard rounded-xl p-4"
               data-testid={`fixedvar-${bucket.id}`}
@@ -573,6 +558,35 @@ function ClientInspectorDrawer({ bucket, buckets, total, month, onSelectBucket, 
                           </div>
                           {s.basis && (
                             <div className="mt-0.5 pl-4 text-[11px] text-zinc-400">{s.basis}</div>
+                          )}
+                          {s.resources?.length > 0 && (
+                            <details className="mt-1 pl-4 text-[11px] text-zinc-300">
+                              <summary className="cursor-pointer text-teal-400">
+                                {s.resources.length} resources behind this (click one to see who uses it; estimated from list prices, scaled to the bill)
+                              </summary>
+                              <div className="mt-1 space-y-0.5 font-mono text-[10px] text-zinc-400">
+                                {s.resources.map((r) => (
+                                  <details key={`${r.product}-${r.name}`} className="rounded bg-white/[0.02] px-1">
+                                    <summary className="flex cursor-pointer items-baseline gap-2">
+                                      <span className="min-w-0 flex-1 truncate">{r.name}</span>
+                                      <span className="text-zinc-500">{r.service}</span>
+                                      <span className="text-zinc-500">{r.product}</span>
+                                      <span className="text-right tabular-nums">{inr(r.inr)}</span>
+                                    </summary>
+                                    <div className="py-1 pl-3 text-zinc-500">
+                                      <div className="text-zinc-300">Used by (product {r.product}):</div>
+                                      {(r.usedBy || []).map((u) => (
+                                        <div key={u.clientId} className="flex justify-between">
+                                          <span>{u.client}</span>
+                                          <span className="tabular-nums">{inr(u.inr)}</span>
+                                        </div>
+                                      ))}
+                                      {r.note && <div className="mt-1 text-amber-400">{r.note}</div>}
+                                    </div>
+                                  </details>
+                                ))}
+                              </div>
+                            </details>
                           )}
                           {s.details?.length > 0 && (
                             <ul className="mt-1 space-y-0.5 pl-4 font-mono text-[10px] text-zinc-500">

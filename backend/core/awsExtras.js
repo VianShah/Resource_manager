@@ -1,4 +1,4 @@
-import { CostExplorerClient, GetCostAndUsageCommand, GetRightsizingRecommendationCommand, GetSavingsPlansPurchaseRecommendationCommand } from '@aws-sdk/client-cost-explorer';
+import { CostExplorerClient, GetCostAndUsageCommand, GetCostAndUsageWithResourcesCommand, GetDimensionValuesCommand, GetRightsizingRecommendationCommand, GetSavingsPlansPurchaseRecommendationCommand } from '@aws-sdk/client-cost-explorer';
 import {
   ComputeOptimizerClient,
   GetEnrollmentStatusCommand,
@@ -65,6 +65,137 @@ export async function awsHourly({ from, to, ce = new CostExplorerClient({ region
     token = resp.NextPageToken;
   } while (token);
   return rows;
+}
+
+
+const SERVICE_HINTS = {
+  bedrock: /bedrock/i, ec2: /Elastic Compute Cloud|EC2/i, s3: /Simple Storage/i, rds: /Relational Database/i,
+  lambda: /Lambda/i, nat: /Elastic Compute Cloud|VPC|Virtual Private/i, elb: /Load Balancing/i, ecs: /Container Service/i,
+  dynamodb: /DynamoDB/i, elasticache: /ElastiCache/i, ebs: /Elastic Compute Cloud|EBS/i, codepipeline: /CodePipeline/i,
+};
+const escRe = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** AWS bills one service under several names (Bedrock has one per partner model). Find the ones that match. */
+export async function resolveServiceNames({ service, serviceName, from, to, ce }) {
+  const endDay = new Date(Date.parse(`${to}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const resp = await ce.send(new GetDimensionValuesCommand({ TimePeriod: { Start: from, End: endDay }, Dimension: 'SERVICE', Context: 'COST_AND_USAGE' }));
+  const all = (resp.DimensionValues || []).map((v) => v.Value);
+  const re = SERVICE_HINTS[String(service || '').toLowerCase()] || (serviceName ? new RegExp(escRe(serviceName), 'i') : new RegExp(escRe(service || '^$'), 'i'));
+  return all.filter((n) => re.test(n));
+}
+
+const istParts = (utc) => {
+  const ist = new Date(Date.parse(utc) + 330 * 60_000).toISOString();
+  return { istDay: ist.slice(0, 10), istHour: Number(ist.slice(11, 13)) };
+};
+
+/** Highest, lowest, weekday and hour-of-day pattern for a list of {start, usd} points. Pure. */
+export function summarizePoints(points, granularity = 'DAILY') {
+  if (!points.length) return { peak: null, low: null, zeroBuckets: 0, byWeekday: [], byHour: [] };
+  const sorted = [...points].sort((a, b) => b.usd - a.usd);
+  const nonZero = sorted.filter((p) => p.usd > 0);
+  const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const wd = Array.from({ length: 7 }, () => ({ sum: 0, n: 0 }));
+  const hr = Array.from({ length: 24 }, () => ({ sum: 0, n: 0 }));
+  for (const p of points) {
+    const w = new Date(`${(p.istDay || p.start.slice(0, 10))}T00:00:00Z`).getUTCDay();
+    wd[w].sum += p.usd; wd[w].n += 1;
+    if (granularity === 'HOURLY' && Number.isInteger(p.istHour)) { hr[p.istHour].sum += p.usd; hr[p.istHour].n += 1; }
+  }
+  const pick = (p) => p && { at: granularity === 'HOURLY' ? `${p.istDay} ${String(p.istHour).padStart(2, '0')}:00 IST` : p.istDay || p.start.slice(0, 10), usd: r2(p.usd) };
+  return {
+    peak: pick(sorted[0]),
+    low: pick(nonZero[nonZero.length - 1]),
+    zeroBuckets: points.length - nonZero.length,
+    byWeekday: wd.map((x, i) => ({ weekday: WD[i], avgUsd: x.n ? r2(x.sum / x.n) : 0, buckets: x.n })).filter((x) => x.buckets),
+    byHour: granularity === 'HOURLY' ? hr.map((x, i) => ({ hourIst: i, avgUsd: x.n ? r2(x.sum / x.n) : 0 })) : [],
+  };
+}
+
+async function pagedCE(ce, Command, params) {
+  const out = [];
+  let token;
+  do {
+    const resp = await ce.send(new Command({ ...params, NextPageToken: token }));
+    out.push(...(resp.ResultsByTime || []));
+    token = resp.NextPageToken;
+  } while (token);
+  return out;
+}
+
+/**
+ * Cost over time for one AWS service, or for one resource, by day or by hour.
+ *  - service level: Cost Explorer, grouped by usage type (for Bedrock a usage type is a model) and by cost-allocation tags
+ *    (AWS_ATTRIBUTION_TAG_KEYS, default project,repository,repo) so spend can be tied to a project or repository.
+ *  - resource level: Cost Explorer "with resources". AWS keeps 14 days of it and it must be switched on per service
+ *    (Billing > Cost Management preferences > resource-level data). Hourly also needs hourly granularity on.
+ * Every limit comes back as a note, never an error.
+ */
+export async function awsDrill({ service, serviceName = null, resource = null, from, to, granularity = 'DAILY', tagKeys = (process.env.AWS_ATTRIBUTION_TAG_KEYS || 'project,repository,repo').split(',').map((t) => t.trim()).filter(Boolean), ce = new CostExplorerClient({ region: 'us-east-1' }) }) {
+  const notes = [];
+  const gran = granularity === 'HOURLY' ? 'HOURLY' : 'DAILY';
+  const endDay = new Date(Date.parse(`${to}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const period = gran === 'HOURLY' ? { Start: `${from}T00:00:00Z`, End: `${endDay}T00:00:00Z` } : { Start: from, End: endDay };
+  const names = await resolveServiceNames({ service, serviceName, from, to, ce }).catch((e) => { notes.push(explainAwsError(e, 'AWS service list')); return []; });
+  if (!names.length) return { points: [], parts: [], tags: [], summary: summarizePoints([]), notes: [...notes, `AWS shows no billed service matching "${serviceName || service}" in ${from} to ${to}.`] };
+  const svcFilter = { Dimensions: { Key: 'SERVICE', Values: names } };
+  const filter = { And: [svcFilter, NO_CREDITS] };
+  const toPoint = (b, usd) => ({ start: b.TimePeriod.Start, usd: r2(usd * 10000) / 10000, ...(gran === 'HOURLY' ? istParts(b.TimePeriod.Start) : { istDay: b.TimePeriod.Start.slice(0, 10) }) });
+  let points = [];
+  let parts = [];
+  let matchedResource = null;
+
+  if (resource) {
+    try {
+      const rows = await pagedCE(ce, GetCostAndUsageWithResourcesCommand, { TimePeriod: period, Granularity: gran, Metrics: ['UnblendedCost'], GroupBy: [{ Type: 'DIMENSION', Key: 'RESOURCE_ID' }], Filter: filter });
+      const needles = [resource.id, resource.name].filter(Boolean).map((x) => String(x).toLowerCase());
+      const keys = new Set();
+      for (const b of rows) for (const g of b.Groups || []) keys.add(g.Keys?.[0] || '');
+      const hit = [...keys].filter((k) => needles.some((n) => k.toLowerCase().includes(n)));
+      matchedResource = hit;
+      if (!hit.length) notes.push(`AWS has no resource-level cost row for "${resource.name || resource.id}" in this range. Resource-level data must be switched on for this service (14-day limit), or AWS bills this resource under a different id: VERIFY.`);
+      points = rows.map((b) => toPoint(b, (b.Groups || []).filter((g) => hit.includes(g.Keys?.[0] || '')).reduce((t, g) => t + Number(g.Metrics?.UnblendedCost?.Amount || 0), 0)));
+      if (!hit.length) points = [];
+    } catch (err) {
+      notes.push(explainAwsError(err, `AWS resource-level ${gran.toLowerCase()} cost`));
+    }
+  } else {
+    try {
+      const rows = await pagedCE(ce, GetCostAndUsageCommand, { TimePeriod: period, Granularity: gran, Metrics: ['UnblendedCost'], GroupBy: [{ Type: 'DIMENSION', Key: 'USAGE_TYPE' }], Filter: filter });
+      const byType = {};
+      points = rows.map((b) => {
+        let total = 0;
+        for (const g of b.Groups || []) {
+          const amt = Number(g.Metrics?.UnblendedCost?.Amount || 0);
+          total += amt;
+          byType[g.Keys?.[0] || 'Other'] = (byType[g.Keys?.[0] || 'Other'] || 0) + amt;
+        }
+        return toPoint(b, total);
+      });
+      parts = Object.entries(byType).filter(([, v]) => v > 0.0001).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([usageType, usd]) => ({ usageType, usd: r2(usd) }));
+    } catch (err) {
+      notes.push(explainAwsError(err, `AWS ${gran.toLowerCase()} cost`));
+    }
+  }
+
+  // Project / repository attribution from cost-allocation tags. Needs the tag activated in AWS Billing.
+  const tags = [];
+  if (!resource) {
+    for (const key of tagKeys) {
+      try {
+        const rows = await pagedCE(ce, GetCostAndUsageCommand, { TimePeriod: { Start: from, End: endDay }, Granularity: 'MONTHLY', Metrics: ['UnblendedCost'], GroupBy: [{ Type: 'TAG', Key: key }], Filter: filter });
+        const by = {};
+        for (const b of rows) for (const g of b.Groups || []) {
+          const v = (g.Keys?.[0] || '').replace(/^[^$]*\$/, '') || '(untagged)';
+          by[v] = (by[v] || 0) + Number(g.Metrics?.UnblendedCost?.Amount || 0);
+        }
+        const list = Object.entries(by).filter(([, v]) => v > 0.0001).sort((a, b) => b[1] - a[1]).map(([value, usd]) => ({ value, usd: r2(usd) }));
+        if (list.some((x) => x.value !== '(untagged)')) tags.push({ key, values: list });
+      } catch { /* tag not active: no note per key */ }
+    }
+    if (!tags.length) notes.push(`No spend is tagged by ${tagKeys.join(' / ')}. AWS cannot say which project or repository used this service until a cost-allocation tag (for Bedrock: a tag on an application inference profile) is activated in AWS Billing. VERIFY.`);
+  }
+  return { service: serviceName || service, awsServices: names, granularity: gran, from, to, matchedResource, points, parts, tags, summary: summarizePoints(points, gran), notes };
 }
 
 /** AWS's own savings advice. Each source is optional; failures come back as notes. */

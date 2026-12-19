@@ -14,6 +14,7 @@ import {
   ReferenceLine,
 } from 'recharts';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import ConsumptionPanel from './ConsumptionPanel.jsx';
 import { PRODUCT_ORDER, PRODUCT_THEME } from './ProductPortfolioCards.jsx';
 import {
   aggregateWeeklyByProduct,
@@ -152,6 +153,7 @@ export default function CostCharts({
   const [chartView, setChartView] = useState('forecast'); // 'forecast' | 'by-product' | 'monthly'
   const [rangeWindow, setRangeWindow] = useState('90d'); // '30d' | '90d' | 'mtd'
   const [showAllServices, setShowAllServices] = useState(false);
+  const [usageOpen, setUsageOpen] = useState(null); // service key whose day/hour usage is open
 
   const selectedProdBucket = useMemo(() => {
     if (selectedProduct === 'all') return null;
@@ -304,6 +306,21 @@ export default function CostCharts({
                     <span className="font-mono text-zinc-200">
                       {formatUsd(avgPeriod)}/{isWeeklyMode ? 'week' : 'day'}
                     </span>
+                    {insights?.recommendedTrend?.direction && insights.recommendedTrend.pctChange !== undefined && (
+                      <span
+                        className={`ml-2 rounded px-1.5 py-0.5 font-mono text-[11px] ${
+                          insights.recommendedTrend.direction === 'rise'
+                            ? 'bg-rose-500/15 text-rose-300'
+                            : insights.recommendedTrend.direction === 'fall'
+                              ? 'bg-emerald-500/15 text-emerald-300'
+                              : 'bg-zinc-500/15 text-zinc-300'
+                        }`}
+                        title={`${insights.recommendedTrend.note} Prior 7 days ${formatUsd(insights.recommendedTrend.priorWeekUsd)}; next 7 days ${formatUsd(insights.recommendedTrend.nextWeekUsd)} (${formatUsd(insights.recommendedTrend.nextWeekLowUsd)} to ${formatUsd(insights.recommendedTrend.nextWeekHighUsd)}). Today is excluded: still incomplete.`}
+                      >
+                        Next 7d {insights.recommendedTrend.direction === 'rise' ? '▲' : insights.recommendedTrend.direction === 'fall' ? '▼' : '●'}{' '}
+                        {Math.abs(insights.recommendedTrend.pctChange)}% vs prior 7d
+                      </span>
+                    )}
                   </>
                 ) : chartView === 'by-product' ? (
                   `Comparing ${isWeeklyMode ? 'weekly' : 'daily'} spend across LeadX, Voiz, Kollect, and Extras`
@@ -557,6 +574,7 @@ export default function CostCharts({
                   const runRate = ((item.cost / daysElapsed) * daysInMonth).toFixed(0);
 
                   return (
+                    <div key={item.service}>
                     <button
                       key={item.service}
                       type="button"
@@ -596,6 +614,19 @@ export default function CostCharts({
                         </span>
                       </div>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setUsageOpen(usageOpen === item.service ? null : item.service)}
+                      className="mt-1 text-[11px] font-medium text-sky-400 hover:text-sky-300"
+                    >
+                      {usageOpen === item.service ? 'Hide usage by day / hour' : 'Usage by day / hour, highest and lowest'}
+                    </button>
+                    {usageOpen === item.service && (
+                      <div className="mt-1">
+                        <ConsumptionPanel service={pluginId || ''} serviceName={item.service} />
+                      </div>
+                    )}
+                    </div>
                   );
                 })
               )}
