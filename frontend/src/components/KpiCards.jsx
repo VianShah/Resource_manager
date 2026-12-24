@@ -33,7 +33,7 @@ function MiniSparkline({ points }) {
     <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="overflow-visible" aria-hidden="true">
       <polyline
         fill="none"
-        stroke="#FF9900"
+        stroke="#0B9E84"
         strokeWidth="1.85"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -161,7 +161,7 @@ export default function KpiCards({ costs, resources, selectedRegions, refreshing
         <div>
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-medium text-zinc-400">Top Cost Driver</p>
-            <span className="rounded-md border border-[#FF9900]/30 bg-[#FF9900]/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#FF9900] tabular-nums">
+            <span className="rounded-md border border-[#0B9E84]/30 bg-[#0B9E84]/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#087A66] tabular-nums">
               {topService ? `${topService.sharePercent}%` : '0%'}
             </span>
           </div>

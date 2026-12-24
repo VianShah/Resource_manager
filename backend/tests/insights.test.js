@@ -83,7 +83,7 @@ test('optimizer: unused number, idle channels, 0-second minutes, unattached disk
   assert.ok(checks.includes('Number with no calls'));
   const ch = out.findings.find((f) => f.check === 'Rented channels never used');
   assert.equal(ch.savingInrMonth, 4200, '15 rented, peak 6, keep 2 spare -> 7 x ₹600');
-  assert.ok(checks.includes('Minutes billed on 0-second connects'));
+  assert.ok(checks.includes('Connected calls with no talk time'));
   assert.ok(checks.includes('Unattached disk'));
   assert.ok(out.findings.some((f) => f.check === 'Non-production running 24x7' && f.item === 'kollect-staging-nat'));
   assert.ok(!out.findings.some((f) => f.item === 'prod-api'), 'production left alone');
@@ -109,4 +109,14 @@ test('saved day views are rebuilt when a source failed that day, within limits',
   assert.equal(isFinal({ ...outage, savedAt: '2026-12-11T05:30:00Z' }, '2026-12-05', now), true, 'not retried within the hour');
   assert.equal(isFinal(outage, '2026-11-20', now), true, 'older than 14 days: accepted as is');
   assert.equal(isFinal({ savedAt: '2026-12-06T05:00:00Z', data: { gaps: [] } }, '2026-12-05', now), false, 'saved too soon after the day');
+});
+
+test('a day view saved under the old Sarvam rule is repriced while its data is still kept', async () => {
+  const { needsReprice } = await import('../core/analyticsRoutes.js');
+  const now = Date.parse('2026-12-24T06:00:00Z');
+  const view = (extra, name = 'Sarvam Voice Agents') => ({ data: { buckets: [{ services: [{ name }] }], ...extra } });
+  assert.equal(needsReprice(view({}), '2026-12-10', now), true);
+  assert.equal(needsReprice(view({ costRule: 'talk-time' }), '2026-12-10', now), false);
+  assert.equal(needsReprice(view({}, 'Vobiz telephony'), '2026-12-10', now), false, 'no Sarvam in it');
+  assert.equal(needsReprice(view({}), '2026-11-12', now), false, 'older than 30 days: a rebuild would lose Sarvam');
 });

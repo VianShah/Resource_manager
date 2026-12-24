@@ -191,3 +191,21 @@ export function fetchAwsDrill({ service, serviceName = '', resourceId = '', reso
   if (to) params.set('to', to);
   return requestJson(`/api/aws/drill?${params.toString()}`);
 }
+
+export function fetchTenants({ from = '', to = '' } = {}) {
+  const params = new URLSearchParams();
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
+  return requestJson(`/api/tenants?${params.toString()}`);
+}
+
+export function fetchTenant(id, { from = '', to = '' } = {}) {
+  const params = new URLSearchParams();
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
+  return requestJson(`/api/tenants/${encodeURIComponent(id)}?${params.toString()}`);
+}
+
+export function fetchCostToCollect(id, { from, to }) {
+  return requestJson(`/api/tenants/${encodeURIComponent(id)}/cost-to-collect?${new URLSearchParams({ from, to })}`);
+}

@@ -208,7 +208,7 @@ export function optimizerFindings({ usdInr = 88, resources = [], vobizNumbers = 
     }
   }
 
-  // Sarvam: weakest agents and minutes paid for 0-second connects.
+  // Sarvam: weakest agents and connects with no talk time.
   for (const a of sarvamAgents) {
     const t = a.days.reduce((x, d) => ({ attempts: x.attempts + d.attempts, connected: x.connected + d.connected, answered: x.answered + d.answered, billedMin: x.billedMin + d.billedMin, cost: x.cost + d.costInr, zero: x.zero + d.zeroSecondConnects }), { attempts: 0, connected: 0, answered: 0, billedMin: 0, cost: 0, zero: 0 });
     if (!t.attempts) continue;
@@ -217,7 +217,8 @@ export function optimizerFindings({ usdInr = 88, resources = [], vobizNumbers = 
     const answerRate = t.connected ? t.answered / t.connected : 0;
     const monthly = (v) => (a.days.length ? (v / a.days.length) * 30 : 0);
     a.summary = { attempts: t.attempts, connectRatePct: r2(connectRate * 100), answerRatePct: r2(answerRate * 100), billedMin: t.billedMin, costInr: r2(t.cost), costPerAnswerInr: t.answered ? r2(t.cost / t.answered) : null };
-    if (t.zero > 0) push({ area: 'Sarvam', check: 'Minutes billed on 0-second connects', item: a.agent, detail: `${t.zero} connected calls had no talk time, each billed 1 minute (${r2((t.zero / t.connected) * 100)}% of connects)`, action: 'Ask Sarvam to not bill 0-second connects, or tighten retry/voicemail detection', savingInrMonth: monthly(t.zero * perMin), basis: 'Our rule: every connected call is billed at least 1 minute. VERIFY against the Sarvam invoice before raising it.' });
+    // Costed at 0, so no saving is claimed: this shows what the bill would add if Sarvam does charge for them.
+    if (t.zero > 0) push({ area: 'Sarvam', check: 'Connected calls with no talk time', item: a.agent, detail: `${t.zero} connected calls had 0 seconds of talk (${r2((t.zero / t.connected) * 100)}% of connects). Costed at ₹0 here; if Sarvam bills each as 1 minute, add about ₹${Math.round(monthly(t.zero * perMin))} a month`, action: 'Check a Sarvam invoice for 0-second connects, and tighten retry/voicemail detection', savingInrMonth: 0, basis: 'Our rule: only calls with talk time are costed. VERIFY against the Sarvam invoice.' });
     if (connectRate < 0.15) push({ area: 'Sarvam', check: 'Low connect rate', item: a.agent, detail: `${r2(connectRate * 100)}% of ${t.attempts} attempts connected`, action: 'Clean the dialling list and move calls to better hours (see usage_patterns)', savingInrMonth: 0 });
   }
   const ranked = [...sarvamAgents].filter((a) => a.summary).sort((x, y) => x.summary.connectRatePct - y.summary.connectRatePct);

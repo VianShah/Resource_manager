@@ -87,7 +87,7 @@ export default function MonthSwitch({ month, day = null, dayTo = null, onChange,
               }}
               aria-label="First day"
               data-testid="day-picker"
-              className="rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-2 py-1 text-xs text-zinc-100 [color-scheme:dark]"
+              className="rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-2 py-1 text-xs text-zinc-100 [color-scheme:light]"
             />
           </label>
           <label className="inline-flex items-center gap-1.5">
@@ -103,7 +103,7 @@ export default function MonthSwitch({ month, day = null, dayTo = null, onChange,
               }}
               aria-label="Last day (optional)"
               data-testid="day-picker-to"
-              className="rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-2 py-1 text-xs text-zinc-100 [color-scheme:dark]"
+              className="rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-2 py-1 text-xs text-zinc-100 [color-scheme:light]"
             />
           </label>
           {day && (

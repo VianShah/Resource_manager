@@ -78,7 +78,7 @@ export default function EventStream({ events = [], deployments = [], onClear }) 
                     >
                       <div className="flex min-w-0 flex-wrap items-center gap-2 text-zinc-200">
                         {isGit ? (
-                          <GitCommitHorizontal className="h-3.5 w-3.5 shrink-0 text-[#FF9900]" aria-hidden="true" />
+                          <GitCommitHorizontal className="h-3.5 w-3.5 shrink-0 text-[#087A66]" aria-hidden="true" />
                         ) : (
                           <Rocket className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
                         )}

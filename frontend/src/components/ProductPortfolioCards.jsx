@@ -33,21 +33,21 @@ export const PRODUCT_THEME = {
     label: 'LEADX',
     subtitle: 'Automated calling & lead ingestion',
     icon: PhoneCall,
-    hex: '#FF9900',
+    hex: '#E8A838',
   },
   Voiz: {
     id: 'Voiz',
     label: 'VOIZ',
     subtitle: 'Conversational & voice AI infra',
     icon: Mic,
-    hex: '#E4E4E7',
+    hex: '#022440',
   },
   Kollect: {
     id: 'Kollect',
     label: 'KOLLECT',
     subtitle: 'Collections & recovery suite',
     icon: Landmark,
-    hex: '#38BDF8',
+    hex: '#1A7FD4',
   },
   Extras: {
     id: 'Extras',
@@ -84,7 +84,7 @@ function ProductTimelineTooltip({ active, payload }) {
   const actualVal = row?.actualDaily ?? row?.actual;
   const forecastVal = row?.forecastDaily ?? row?.forecast;
   return (
-    <div className="rounded-xl border border-[var(--cp-border-strong)] bg-[#0b0d12] px-3 py-2 text-xs text-zinc-100 shadow-xl">
+    <div className="rounded-xl border border-[var(--cp-border-strong)] bg-[var(--cp-surface-2)] px-3 py-2 text-xs text-zinc-100 shadow-xl">
       <div className="font-mono font-medium text-zinc-300">
         {row?.isWeekly ? `Week of ${row?.label}` : row?.date}
       </div>
@@ -103,7 +103,7 @@ function ProductTimelineTooltip({ active, payload }) {
           <span className="text-zinc-400">
             {row?.isWeekly ? 'Weekly Forecast:' : 'Forecast:'}
           </span>
-          <span className="font-mono font-semibold text-[#FF9900] tabular-nums">
+          <span className="font-mono font-semibold text-[#087A66] tabular-nums">
             {formatUsd(forecastVal)}
           </span>
         </div>
@@ -286,7 +286,7 @@ export default function ProductPortfolioCards({
               }}
               className={`cp-card-interactive group flex h-full flex-col justify-between gap-4 rounded-2xl p-5 text-left ${
                 isSelected
-                  ? 'border-[#FF9900] bg-[#151821]'
+                  ? 'border-[#0B9E84] bg-[var(--cp-surface-2)]'
                   : isDimmed
                     ? 'opacity-60 hover:opacity-100'
                     : ''
@@ -302,7 +302,7 @@ export default function ProductPortfolioCards({
                       <Icon className="h-4 w-4" aria-hidden="true" />
                     </div>
                     <div className="min-w-0">
-                      <div className="truncate font-display text-base font-semibold text-zinc-50 transition-colors group-hover:text-[#FF9900]">
+                      <div className="truncate font-display text-base font-semibold text-zinc-50 transition-colors group-hover:text-[#087A66]">
                         {theme.label || prod.name}
                       </div>
                       <p className="truncate text-[11px] text-zinc-400">{theme.subtitle}</p>
@@ -346,7 +346,7 @@ export default function ProductPortfolioCards({
                     className="h-full rounded-full transition-all"
                     style={{
                       width: `${Math.min(100, Math.max(4, prod.sharePercent))}%`,
-                      backgroundColor: isSelected ? '#FF9900' : theme.hex,
+                      backgroundColor: isSelected ? '#0B9E84' : theme.hex,
                       opacity: isSelected ? 1 : 0.75,
                     }}
                   />
@@ -359,7 +359,7 @@ export default function ProductPortfolioCards({
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 font-medium transition-colors ${
-                    isSelected ? 'text-[#FF9900]' : 'text-zinc-300 group-hover:text-[#FF9900]'
+                    isSelected ? 'text-[#087A66]' : 'text-zinc-300 group-hover:text-[#087A66]'
                   }`}
                 >
                   <span>{isSelected ? 'Viewing' : 'Inspect'}</span>
@@ -374,7 +374,7 @@ export default function ProductPortfolioCards({
       {/* Inline Expanded Product Usage & Services Spotlight */}
       {activeProduct && (
         <div
-          className="cp-card cp-fade-up rounded-2xl border-[#FF9900]/50 p-6"
+          className="cp-card cp-fade-up rounded-2xl border-[#0B9E84]/50 p-6"
           role="region"
           aria-label={`${PRODUCT_THEME[activeProduct.id]?.label || activeProduct.id} usage and services`}
         >
@@ -426,7 +426,7 @@ export default function ProductPortfolioCards({
                     value={rangeFrom}
                     onChange={(e) => setRangeFrom(e.target.value)}
                     aria-label="From"
-                    className="rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-2 py-1 text-xs text-zinc-100 [color-scheme:dark]"
+                    className="rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-2 py-1 text-xs text-zinc-100 [color-scheme:light]"
                   />
                   to
                   <input
@@ -436,7 +436,7 @@ export default function ProductPortfolioCards({
                     value={rangeTo}
                     onChange={(e) => setRangeTo(e.target.value)}
                     aria-label="To"
-                    className="rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-2 py-1 text-xs text-zinc-100 [color-scheme:dark]"
+                    className="rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-2 py-1 text-xs text-zinc-100 [color-scheme:light]"
                   />
                 </div>
               )}
@@ -483,17 +483,17 @@ export default function ProductPortfolioCards({
                         data={productTimelineData.rows}
                         margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
                       >
-                        <CartesianGrid strokeDasharray="3 3" stroke="#222633" vertical={false} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
                         <XAxis
                           dataKey="label"
-                          tick={{ fill: '#9499ad', fontSize: 10 }}
-                          axisLine={{ stroke: '#222633' }}
+                          tick={{ fill: '#71717a', fontSize: 10 }}
+                          axisLine={{ stroke: '#e4e4e7' }}
                           tickLine={false}
                           interval={historyWindow === '90d' ? 1 : 'preserveStartEnd'}
                           minTickGap={18}
                         />
                         <YAxis
-                          tick={{ fill: '#9499ad', fontSize: 11 }}
+                          tick={{ fill: '#71717a', fontSize: 11 }}
                           axisLine={false}
                           tickLine={false}
                           tickFormatter={(v) => `$${v}`}
@@ -510,9 +510,9 @@ export default function ProductPortfolioCards({
                           type="monotone"
                           dataKey="actualDaily"
                           name="Actual"
-                          stroke="#E4E4E7"
+                          stroke="#022440"
                           strokeWidth={2}
-                          dot={historyWindow === '90d' ? { r: 2.5, fill: '#E4E4E7', strokeWidth: 0 } : false}
+                          dot={historyWindow === '90d' ? { r: 2.5, fill: '#022440', strokeWidth: 0 } : false}
                           connectNulls={false}
                         />
                         {!month && historyWindow !== 'custom' && (
@@ -520,10 +520,10 @@ export default function ProductPortfolioCards({
                             type="monotone"
                             dataKey="forecastDaily"
                             name="Forecast"
-                            stroke="#FF9900"
+                            stroke="#0B9E84"
                             strokeWidth={2}
                             strokeDasharray="5 4"
-                            dot={historyWindow === '90d' ? { r: 2.5, fill: '#FF9900', strokeWidth: 0 } : false}
+                            dot={historyWindow === '90d' ? { r: 2.5, fill: '#0B9E84', strokeWidth: 0 } : false}
                             connectNulls
                           />
                         )}
@@ -560,7 +560,7 @@ export default function ProductPortfolioCards({
                       </div>
                       <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-zinc-800">
                         <div
-                          className="h-full rounded-full bg-[#FF9900]/80"
+                          className="h-full rounded-full bg-[#0B9E84]/80"
                           style={{ width: `${Math.min(100, Math.max(3, svc.sharePercent))}%` }}
                         />
                       </div>
@@ -588,7 +588,7 @@ export default function ProductPortfolioCards({
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse text-left text-xs">
                       <thead>
-                        <tr className="border-b border-[var(--cp-border)] bg-[#0b0d12] text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                        <tr className="border-b border-[var(--cp-border)] bg-[var(--cp-surface-2)] text-[11px] font-medium uppercase tracking-wider text-zinc-400">
                           <th className="px-3.5 py-2.5">Resource</th>
                           <th className="px-3.5 py-2.5">Service</th>
                           <th className="px-3.5 py-2.5">State</th>
@@ -621,7 +621,7 @@ export default function ProductPortfolioCards({
                                 }
                               }}
                               tabIndex={0}
-                              className="cursor-pointer transition hover:bg-white/[0.03]"
+                              className="cursor-pointer transition hover:bg-black/[0.03]"
                             >
                               <td className="px-3.5 py-2.5">
                                 <div className="flex items-center gap-1.5 font-medium text-zinc-100">
@@ -686,7 +686,7 @@ export default function ProductPortfolioCards({
                                         onClick={() => onOpenActionModal(res, 'reboot')}
                                         title="Reboot EC2 Instance"
                                         aria-label={`Reboot ${res.name}`}
-                                        className="rounded border border-[var(--cp-border-strong)] p-1 text-zinc-300 transition hover:border-[#FF9900]/50 hover:text-[#FF9900] disabled:opacity-30"
+                                        className="rounded border border-[var(--cp-border-strong)] p-1 text-zinc-300 transition hover:border-[#0B9E84]/50 hover:text-[#087A66] disabled:opacity-30"
                                       >
                                         <RotateCw className="h-3 w-3" />
                                       </button>
@@ -697,7 +697,7 @@ export default function ProductPortfolioCards({
                                       value={res.product || 'Extras'}
                                       onChange={(e) => onReassignProduct(res, e.target.value)}
                                       aria-label={`Reassign product for ${res.name}`}
-                                      className="rounded border border-[var(--cp-border-strong)] bg-[#08090c] px-1.5 py-1 font-mono text-[11px] text-zinc-300 outline-none hover:border-zinc-500"
+                                      className="rounded border border-[var(--cp-border-strong)] bg-[var(--cp-surface-2)] px-1.5 py-1 font-mono text-[11px] text-zinc-300 outline-none hover:border-zinc-500"
                                     >
                                       {PRODUCT_ORDER.map((prod) => (
                                         <option key={prod} value={prod}>
@@ -719,7 +719,7 @@ export default function ProductPortfolioCards({
                     <button
                       type="button"
                       onClick={() => setShowAllResources((v) => !v)}
-                      className="flex w-full items-center justify-center gap-1 border-t border-[var(--cp-border)] py-2.5 text-xs font-medium text-zinc-400 transition hover:bg-white/[0.03] hover:text-zinc-200"
+                      className="flex w-full items-center justify-center gap-1 border-t border-[var(--cp-border)] py-2.5 text-xs font-medium text-zinc-400 transition hover:bg-black/[0.03] hover:text-zinc-200"
                     >
                       {showAllResources ? (
                         <>

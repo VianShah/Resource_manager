@@ -79,12 +79,13 @@ export function aggregateAttempts(rows, rateInr) {
       const secs = Math.max(0, Number(r.duration_in_seconds ?? r.duration) || 0);
       agg.seconds += secs;
       if (secs > 0) agg.answered += 1;
-      agg.billableMin += Math.ceil(secs / RATES.billingUnitSeconds); // kept for older cached days
-      const units = Math.max(1, Math.ceil(secs / RATES.billingUnitSeconds)); // every connected call is at least one 60s unit
+      const talkUnits = Math.ceil(secs / RATES.billingUnitSeconds); // what we cost: 0 for a zero-second call
+      agg.billableMin += talkUnits;
+      const units = Math.max(1, Math.ceil(secs / RATES.billingUnitSeconds)); // stored with one unit per zero-second call; billedUnits() takes those off
       agg.billedUnits = (agg.billedUnits || 0) + units;
       camp.connected += 1; camp.seconds += secs; camp.billedUnits += units; if (secs > 0) camp.answered += 1;
       if (hour !== null) { const hb = agg.hourly[hour]; hb.units = (hb.units || 0) + units; if (secs > 0) hb.answered = (hb.answered || 0) + 1; }
-      agg.costInr += units * rateInr;
+      agg.costInr += talkUnits * rateInr;
     }
     const st = String(r.goal_overall_status || r.completion_status || (connected ? 'connected' : r.connectivity_status || 'unknown'));
     agg.status[st] = (agg.status[st] || 0) + 1;
@@ -93,13 +94,20 @@ export function aggregateAttempts(rows, rateInr) {
   return agg;
 }
 
+/** Name of the costing rule below. Saved day views carry it, so views made under an older rule can be told apart. */
+export const SARVAM_COST_RULE = 'talk-time';
+
+/** Connected calls in which nobody talked (0 seconds). */
+const zeroSecond = (a) => Math.max(0, (a?.connected || 0) - (a?.answered || 0));
+
 /**
- * Billed 60-second units for a stored day: each CONNECTED call rounded up, with a minimum of one unit.
- * Days cached before this rule have no billedUnits, but it is exactly billableMin + (connected - answered),
- * since the only difference is connected calls with 0 seconds. So no re-fetch is needed.
+ * Billed 60-second units for a stored day, campaign or hour: only calls with talk time, each rounded up to a minute.
+ * Connected calls with 0 seconds cost nothing (decided 24-Dec-2026; VERIFY against a Sarvam invoice).
+ * The stored `billedUnits` / hourly `units` still hold one unit per zero-second call, so those are taken off here.
+ * That way days already stored follow the rule without a re-fetch.
  */
 export const billedUnits = (a) =>
-  Number.isFinite(a?.billedUnits) ? a.billedUnits : (a?.billableMin || 0) + Math.max(0, (a?.connected || 0) - (a?.answered || 0));
+  Number.isFinite(a?.billableMin) ? a.billableMin : Math.max(0, (a?.billedUnits ?? a?.units ?? 0) - zeroSecond(a));
 
 export const TIMELINE_DAYS = 30;
 
@@ -228,7 +236,7 @@ export default {
 
     // Roll up: this month, today, the 7 complete days before today, per agent, and today's hour chart.
     // "Talk time" = the sum of each connected call's duration (what was actually spoken).
-    // "Billable minutes" = each connected call rounded UP to whole minutes (what Sarvam charges for).
+    // "Billable minutes" = each call with talk time rounded UP to whole minutes.
     const blank = () => ({ attempts: 0, connected: 0, answered: 0, seconds: 0, billableMin: 0, costInr: 0 });
     const add = (t, a) => {
       t.attempts += a.attempts || 0; t.connected += a.connected || 0; t.answered += a.answered || 0;
@@ -256,7 +264,7 @@ export default {
           for (const [cid, c] of Object.entries(a.campaigns)) {
             const key = `${appId}|${cid}`;
             const t = campaignMap.get(key) || { appId, campaignId: cid, attempts: 0, connected: 0, answered: 0, seconds: 0, billedUnits: 0, firstDay: day, lastDay: day };
-            t.attempts += c.attempts; t.connected += c.connected; t.answered += c.answered; t.seconds += c.seconds; t.billedUnits += c.billedUnits;
+            t.attempts += c.attempts; t.connected += c.connected; t.answered += c.answered; t.seconds += c.seconds; t.billedUnits += billedUnits(c);
             if (day < t.firstDay) t.firstDay = day;
             if (day > t.lastDay) t.lastDay = day;
             campaignMap.set(key, t);
@@ -350,7 +358,7 @@ export default {
         { label: 'Answered (talk time > 0)', value: sum.answered, unit: '' },
         { label: 'Answer rate', value: sum.attempts ? Math.round((sum.answered / sum.attempts) * 1000) / 10 : 0, unit: '%' },
         { label: 'Talk time this month', value: mins(sum.seconds), unit: 'min' },
-        { label: 'Billed minutes (each connected call, min 1, rounded up)', value: sum.billableMin, unit: 'min' },
+        { label: 'Billed minutes (calls with talk time, rounded up)', value: sum.billableMin, unit: 'min' },
         { label: 'Rate per 60s unit', value: rate.inr, unit: '₹' },
         { label: 'Est. cost per answered call', value: sum.answered ? round2(sum.costInr / sum.answered) : null, unit: '₹' },
         { label: 'Calls dialled today', value: todaySum.attempts, unit: '' },
@@ -372,7 +380,7 @@ export default {
       ],
       notes,
       unverified: [
-        `Cost is an ESTIMATE: billed minutes x ₹${rate.inr} per 60s unit (${rate.basis}), excluding GST. Each connected call counts at least one unit and is rounded up to the next 60s. The API has no cost field. FOR FOUNDER REVIEW; compare with Credits Left.`,
+        `Cost is an ESTIMATE: billed minutes x ₹${rate.inr} per 60s unit (${rate.basis}), excluding GST. Only calls with talk time are counted, each rounded up to the next 60s; connected calls with 0 seconds are costed at ₹0. VERIFY that against a Sarvam invoice. The API has no cost field. FOR FOUNDER REVIEW; compare with Credits Left.`,
         'Only the agents listed in SARVAM_APP_IDS are counted. Agents not listed there (other campaigns in the workspace) are missing from these figures.',
         'Telephony is extra and not included here (see the Vobiz card for the real figure).',
         'Response envelope, paging and the meaning of connectivity_status are inferred from the docs; confirm with real data.',
@@ -424,11 +432,11 @@ export async function sarvamDayAllocation({ env, store, day, to = null }) {
       for (const [cid, c] of Object.entries(a.campaigns)) {
         const key = `${appId}|${cid}`;
         const prev = campaignsById.get(key) || { appId, agentLabel: label, campaignId: cid, attempts: 0, connected: 0, answered: 0, seconds: 0, billedMin: 0, firstDay: d, lastDay: d };
-        prev.attempts += c.attempts || 0; prev.connected += c.connected || 0; prev.answered += c.answered || 0; prev.seconds += c.seconds || 0; prev.billedMin += c.billedUnits || 0;
+        prev.attempts += c.attempts || 0; prev.connected += c.connected || 0; prev.answered += c.answered || 0; prev.seconds += c.seconds || 0; prev.billedMin += billedUnits(c);
         if (d < prev.firstDay) prev.firstDay = d;
         if (d > prev.lastDay) prev.lastDay = d;
         campaignsById.set(key, prev);
-        splitUnits += c.billedUnits || 0;
+        splitUnits += billedUnits(c);
       }
     }
     agents.push({ appId, label, attempts: sum.attempts, connected: sum.connected, answered: sum.answered, talkMin: Math.round(sum.seconds / 60), billedMin: sum.units, costInr: r2(sum.units * rate.inr) });

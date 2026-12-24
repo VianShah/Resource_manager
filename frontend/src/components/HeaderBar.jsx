@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Menu,
-  X,
   RefreshCw,
   Download,
   Globe,
@@ -11,37 +10,8 @@ import {
   ChevronDown,
   Search,
   Building2,
-  LayoutDashboard,
-  GraduationCap,
-  Layers,
+  Settings,
 } from 'lucide-react';
-
-function CloudPulseLogo() {
-  return (
-    <svg
-      viewBox="0 0 36 36"
-      className="h-5 w-5"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-    >
-      <path
-        d="M9.5 20.5h17a4.2 4.2 0 0 0 .6-8.35A6.3 6.3 0 0 0 13.8 10a4.8 4.8 0 0 0-4.3 10.5Z"
-        stroke="#FF9900"
-        strokeWidth="2.1"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M12.5 16h2.8l1.6-3.2 2.2 5.6 1.7-2.4h2.7"
-        stroke="#E4E4E7"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 export default function HeaderBar({
   demoMode,
@@ -60,8 +30,9 @@ export default function HeaderBar({
   exporting,
   onExport,
   onOpenCommandPalette,
-  activeView = 'command-center',
-  onChangeView,
+  showActions = true,
+  pageLabel,
+  onOpenSidebar,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -106,267 +77,28 @@ export default function HeaderBar({
 
   const isStreamDegraded = sseStatus === 'reconnecting' || sseStatus === 'offline';
 
-  const navItems = [
-    { id: 'command-center', label: 'Home', icon: LayoutDashboard },
-    { id: 'vendors', label: 'Services', icon: Layers },
-    { id: 'learning-center', label: 'AWS Learning', icon: GraduationCap },
-  ];
-
   return (
-    <header className="sticky top-0 z-30 border-b border-[var(--cp-border)] bg-[#08090c]/90 backdrop-blur-md">
-      <div className="mx-auto flex max-w-[1520px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-        {/* Left: Hamburger Menu + Brand + Active Context */}
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="relative" ref={menuRef}>
-            <button
-              type="button"
-              onClick={() => {
-                setExportOpen(false);
-                setMenuOpen((v) => !v);
-              }}
-              aria-expanded={menuOpen}
-              aria-haspopup="menu"
-              aria-label="Open navigation and workspace settings menu"
-              className="cp-subcard inline-flex h-8 w-8 items-center justify-center rounded-lg text-zinc-200 transition hover:border-zinc-500 hover:text-white"
-            >
-              {menuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-            </button>
-
-            {menuOpen && (
-              <div
-                role="menu"
-                className="absolute left-0 z-50 mt-2 w-80 rounded-2xl border border-[var(--cp-border-strong)] bg-[#0f1116] p-3 shadow-2xl"
-              >
-                {/* Views */}
-                <div className="mb-3">
-                  <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                    Navigation
-                  </div>
-                  <div className="space-y-1">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onChangeView?.('command-center');
-                        setMenuOpen(false);
-                      }}
-                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition ${
-                        activeView === 'command-center'
-                          ? 'bg-zinc-800 text-[#FF9900]'
-                          : 'text-zinc-200 hover:bg-zinc-800/60'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2">
-                        <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Overview</span>
-                      </span>
-                      {activeView === 'command-center' && <Check className="h-3.5 w-3.5" />}
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onChangeView?.('vendors');
-                        setMenuOpen(false);
-                      }}
-                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition ${
-                        activeView === 'vendors'
-                          ? 'bg-zinc-800 text-[#FF9900]'
-                          : 'text-zinc-200 hover:bg-zinc-800/60'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2">
-                        <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Company services</span>
-                      </span>
-                      {activeView === 'vendors' && <Check className="h-3.5 w-3.5" />}
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onChangeView?.('learning-center');
-                        setMenuOpen(false);
-                      }}
-                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition ${
-                        activeView === 'learning-center'
-                          ? 'bg-zinc-800 text-[#FF9900]'
-                          : 'text-zinc-200 hover:bg-zinc-800/60'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2">
-                        <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>AWS Learning Center</span>
-                      </span>
-                      {activeView === 'learning-center' && <Check className="h-3.5 w-3.5" />}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Data Source Mode */}
-                <div className="mb-3 border-t border-zinc-800 pt-3">
-                  <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                    Data Source
-                  </div>
-                  <div className="cp-subcard grid grid-cols-2 gap-1 rounded-lg p-1">
-                    <button
-                      type="button"
-                      disabled={modeSwitching}
-                      onClick={() => onToggleMode(true)}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
-                        demoMode
-                          ? 'bg-zinc-800 text-zinc-100'
-                          : 'text-zinc-400 hover:text-zinc-200'
-                      }`}
-                    >
-                      <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Demo</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={modeSwitching}
-                      onClick={() => onToggleMode(false)}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
-                        !demoMode
-                          ? 'bg-[#FF9900] font-semibold text-zinc-950'
-                          : 'text-zinc-400 hover:text-zinc-200'
-                      }`}
-                    >
-                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{modeSwitching ? 'Checking...' : 'Live AWS'}</span>
-                    </button>
-                  </div>
-                  <div className="mt-1.5 px-2 font-mono text-[11px] text-zinc-400">
-                    {demoMode
-                      ? 'Simulated Organization'
-                      : credentials?.accountId
-                        ? `Acct ${credentials.accountId}`
-                        : credentials?.source || 'SDK Default Chain'}
-                  </div>
-                </div>
-
-                {/* Environment Scope */}
-                <div className="mb-3 border-t border-zinc-800 pt-3">
-                  <div className="flex items-center gap-1.5 px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                    <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Environment Scope</span>
-                  </div>
-                  <select
-                    value={accountFilter}
-                    onChange={(e) => onChangeAccountFilter(e.target.value)}
-                    aria-label="Filter by environment"
-                    className="cp-subcard w-full rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 outline-none focus:border-[#FF9900]"
-                  >
-                    <option value="all">All Environments</option>
-                    {availableEnvs.map((envName) => (
-                      <option key={envName} value={envName}>
-                        {envName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Active Regions */}
-                <div className="border-t border-zinc-800 pt-3">
-                  <div className="mb-1.5 flex items-center justify-between px-2">
-                    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                      <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>AWS Regions</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onChangeRegions(availableRegions)}
-                      className="text-[11px] font-medium text-[#FF9900] hover:underline"
-                    >
-                      Select All
-                    </button>
-                  </div>
-                  <div className="max-h-40 space-y-0.5 overflow-y-auto">
-                    {availableRegions.map((region) => {
-                      const active = selectedRegions.includes(region);
-                      return (
-                        <button
-                          key={region}
-                          type="button"
-                          role="menuitemcheckbox"
-                          aria-checked={active}
-                          onClick={() => toggleRegion(region)}
-                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-zinc-800"
-                        >
-                          <span className="font-mono">{region}</span>
-                          <span
-                            className={`flex h-4 w-4 items-center justify-center rounded border ${
-                              active
-                                ? 'border-[#FF9900] bg-[#FF9900] text-zinc-950'
-                                : 'border-zinc-600'
-                            }`}
-                          >
-                            {active && <Check className="h-3 w-3 stroke-[3]" />}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
+    <header className="sticky top-0 z-30 border-b border-[var(--cp-border)] bg-white">
+      <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
+        {/* Left: open navigation (small screens) + where you are */}
+        <div className="flex min-w-0 items-center gap-2.5 text-[13px]">
           <button
             type="button"
-            onClick={() => onChangeView?.('command-center')}
-            className="flex items-center gap-2 text-left transition hover:opacity-90"
-            aria-label="CloudPulse Home"
+            onClick={onOpenSidebar}
+            aria-label="Open navigation"
+            className="cp-subcard inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-200 lg:hidden"
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--cp-border)] bg-[#0f1116]">
-              <CloudPulseLogo />
-            </div>
-            <span className="font-display text-base font-bold tracking-tight text-zinc-100">
-              Cloud<span className="text-[#FF9900]">Pulse</span>
-            </span>
+            <Menu className="h-4 w-4" />
           </button>
-
-          <div className="hidden items-center gap-2 border-l border-[var(--cp-border)] pl-3 font-mono text-[11px] text-zinc-400 xl:flex">
-            <span className={`inline-flex items-center gap-1.5 ${demoMode ? 'text-amber-300' : 'text-emerald-400'}`}>
-              <span className={`h-1.5 w-1.5 rounded-full ${demoMode ? 'bg-amber-400' : 'bg-emerald-400'}`} />
-              {activeAccountLabel}
-            </span>
-            <span className="text-zinc-600">·</span>
-            <span>{regionLabel}</span>
-            {accountFilter !== 'all' && (
-              <>
-                <span className="text-zinc-600">·</span>
-                <span className="text-zinc-200">{accountFilter}</span>
-              </>
-            )}
-          </div>
+          <span className="hidden text-zinc-400 sm:inline">CloudPulse</span>
+          <span className="hidden text-zinc-600 sm:inline" aria-hidden="true">›</span>
+          <span className="truncate font-semibold text-zinc-100">{pageLabel}</span>
+          <span className={`ml-1 hidden items-center gap-1.5 rounded-lg border border-[var(--cp-border)] px-2 py-1 font-mono text-[11px] xl:inline-flex ${demoMode ? 'text-amber-300' : 'text-zinc-400'}`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${demoMode ? 'bg-amber-400' : 'bg-emerald-500'}`} />
+            {activeAccountLabel} · {regionLabel}
+            {accountFilter !== 'all' ? ` · ${accountFilter}` : ''}
+          </span>
         </div>
-
-        {/* Center: Primary View Switcher */}
-        <nav
-          aria-label="Primary views"
-          className="cp-subcard hidden items-center gap-0.5 rounded-xl p-1 md:inline-flex"
-        >
-          {navItems.map(({ id, label, icon: Icon }) => {
-            const active = activeView === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => onChangeView?.(id)}
-                aria-current={active ? 'page' : undefined}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                  active
-                    ? 'bg-[#FF9900] font-semibold text-zinc-950 shadow-sm'
-                    : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </nav>
 
         {/* Right: Search, Refresh, Export */}
         <div className="flex items-center gap-2">
@@ -390,12 +122,12 @@ export default function HeaderBar({
               <Search className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
               <span className="hidden truncate sm:inline">Search resources...</span>
             </span>
-            <kbd className="hidden shrink-0 rounded border border-zinc-700 bg-[#09090B] px-1.5 py-0.5 font-mono text-[11px] text-zinc-400 sm:inline">
+            <kbd className="hidden shrink-0 rounded border border-zinc-700 bg-[var(--cp-surface-2)] px-1.5 py-0.5 font-mono text-[11px] text-zinc-400 sm:inline">
               Ctrl+K
             </kbd>
           </button>
 
-          {activeView === 'command-center' && (
+          {showActions && (
             <>
               <button
                 type="button"
@@ -421,7 +153,7 @@ export default function HeaderBar({
                     setMenuOpen(false);
                     setExportOpen((v) => !v);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF9900] px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-[#ffad33] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#18181b] px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-[#3f3f46] disabled:opacity-50"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   <span className="hidden sm:inline">Export</span>
@@ -431,7 +163,7 @@ export default function HeaderBar({
                 {exportOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 z-50 mt-1.5 w-44 rounded-xl border border-zinc-700 bg-[#111114] p-1.5 shadow-xl"
+                    className="absolute right-0 z-50 mt-1.5 w-44 rounded-xl border border-zinc-700 bg-[var(--cp-surface)] p-1.5 shadow-xl"
                   >
                     <button
                       type="button"
@@ -462,34 +194,137 @@ export default function HeaderBar({
               </div>
             </>
           )}
+
+          <div className="relative" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => {
+                setExportOpen(false);
+                setMenuOpen((v) => !v);
+              }}
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              aria-label="Settings: data source, environment and regions"
+              className="cp-subcard inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-600"
+            >
+              <Settings className="h-3.5 w-3.5 text-zinc-300" aria-hidden="true" />
+              <span className="hidden sm:inline">Settings</span>
+            </button>
+            {menuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 z-50 mt-2 w-80 rounded-2xl border border-[var(--cp-border-strong)] bg-[var(--cp-surface)] p-3 shadow-xl"
+              >
+                {/* Data Source Mode */}
+                <div className="mb-3">
+                  <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Data Source
+                  </div>
+                  <div className="cp-subcard grid grid-cols-2 gap-1 rounded-lg p-1">
+                    <button
+                      type="button"
+                      disabled={modeSwitching}
+                      onClick={() => onToggleMode(true)}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+                        demoMode
+                          ? 'bg-zinc-800 text-zinc-100'
+                          : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Demo</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={modeSwitching}
+                      onClick={() => onToggleMode(false)}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+                        !demoMode
+                          ? 'bg-[#18181b] font-semibold text-zinc-950'
+                          : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{modeSwitching ? 'Checking...' : 'Live'}</span>
+                    </button>
+                  </div>
+                  <div className="mt-1.5 px-2 font-mono text-[11px] text-zinc-400">
+                    {demoMode
+                      ? 'Simulated Organization'
+                      : credentials?.accountId
+                        ? `Acct ${credentials.accountId}`
+                        : credentials?.source || 'SDK Default Chain'}
+                  </div>
+                </div>
+
+                {/* Environment Scope */}
+                <div className="mb-3 border-t border-zinc-800 pt-3">
+                  <div className="flex items-center gap-1.5 px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Environment Scope</span>
+                  </div>
+                  <select
+                    value={accountFilter}
+                    onChange={(e) => onChangeAccountFilter(e.target.value)}
+                    aria-label="Filter by environment"
+                    className="cp-subcard w-full rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 outline-none focus:border-[#0B9E84]"
+                  >
+                    <option value="all">All Environments</option>
+                    {availableEnvs.map((envName) => (
+                      <option key={envName} value={envName}>
+                        {envName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Active Regions */}
+                <div className="border-t border-zinc-800 pt-3">
+                  <div className="mb-1.5 flex items-center justify-between px-2">
+                    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                      <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>AWS Regions</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onChangeRegions(availableRegions)}
+                      className="text-[11px] font-medium text-[#087A66] hover:underline"
+                    >
+                      Select All
+                    </button>
+                  </div>
+                  <div className="max-h-40 space-y-0.5 overflow-y-auto">
+                    {availableRegions.map((region) => {
+                      const active = selectedRegions.includes(region);
+                      return (
+                        <button
+                          key={region}
+                          type="button"
+                          role="menuitemcheckbox"
+                          aria-checked={active}
+                          onClick={() => toggleRegion(region)}
+                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-zinc-800"
+                        >
+                          <span className="font-mono">{region}</span>
+                          <span
+                            className={`flex h-4 w-4 items-center justify-center rounded border ${
+                              active
+                                ? 'border-[#0B9E84] bg-[#18181b] text-zinc-950'
+                                : 'border-zinc-600'
+                            }`}
+                          >
+                            {active && <Check className="h-3 w-3 stroke-[3]" />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
-
-      {/* Mobile Primary View Switcher */}
-      <nav
-        aria-label="Primary views mobile"
-        className="flex items-center gap-1 border-t border-[var(--cp-border)] px-4 py-1.5 md:hidden"
-      >
-        {navItems.map(({ id, label, icon: Icon }) => {
-          const active = activeView === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => onChangeView?.(id)}
-              aria-current={active ? 'page' : undefined}
-              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-                active
-                  ? 'bg-[#FF9900] font-semibold text-zinc-950'
-                  : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{label}</span>
-            </button>
-          );
-        })}
-      </nav>
     </header>
   );
 }

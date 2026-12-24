@@ -16,16 +16,16 @@ class RootErrorBoundary extends React.Component {
   render() {
     if (this.state.error) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-slate-950 p-6 text-slate-100">
-          <div className="max-w-lg rounded-2xl border border-rose-500/30 bg-slate-900 p-6 shadow-xl">
+        <div className="flex min-h-screen items-center justify-center bg-zinc-900 p-6 text-zinc-100">
+          <div className="max-w-lg rounded-2xl border border-rose-500/30 bg-white p-6 shadow-xl">
             <h1 className="text-base font-semibold text-rose-300">CloudPulse UI Render Error</h1>
-            <p className="mt-2 font-mono text-xs text-slate-300">
+            <p className="mt-2 font-mono text-xs text-zinc-300">
               {this.state.error?.message || String(this.state.error)}
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="mt-4 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
+              className="mt-4 rounded-lg bg-[#18181b] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#3f3f46]"
             >
               Reload Dashboard
             </button>

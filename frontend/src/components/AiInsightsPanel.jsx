@@ -57,7 +57,7 @@ export default function AiInsightsPanel({
         type="button"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-3.5 text-left transition hover:bg-white/[0.02]"
+        className="flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-3.5 text-left transition hover:bg-black/[0.03]"
       >
         <div className="flex items-center gap-3">
           <h2 className="font-display text-sm font-semibold text-zinc-100">
@@ -117,7 +117,7 @@ export default function AiInsightsPanel({
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-zinc-400">{rec.detail}</p>
                     {linkedResource && (
-                      <div className="mt-1.5 inline-flex items-center gap-1 font-mono text-[11px] text-[#FF9900]">
+                      <div className="mt-1.5 inline-flex items-center gap-1 font-mono text-[11px] text-[#087A66]">
                         <span>Inspect {linkedResource.id}</span>
                         <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
                       </div>
@@ -157,7 +157,7 @@ export default function AiInsightsPanel({
                     className={`rounded-lg px-3 py-2 ${
                       m.role === 'user'
                         ? 'ml-8 border border-zinc-700 bg-zinc-800/70 text-zinc-100'
-                        : 'mr-4 border border-zinc-800 bg-[#09090B] text-zinc-200'
+                        : 'mr-4 border border-zinc-800 bg-[var(--cp-surface-2)] text-zinc-200'
                     }`}
                   >
                     <div className="whitespace-pre-line leading-relaxed">{m.text}</div>
@@ -179,12 +179,12 @@ export default function AiInsightsPanel({
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="Ask about EOM spend, anomalies, or idle savings..."
                 aria-label="Ask FinOps assistant"
-                className="cp-subcard flex-1 rounded-lg px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-[#FF9900]"
+                className="cp-subcard flex-1 rounded-lg px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-[#0B9E84]"
               />
               <button
                 type="submit"
                 disabled={asking || !prompt.trim()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF9900] px-3.5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-[#ffad33] disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#18181b] px-3.5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-[#3f3f46] disabled:opacity-40"
               >
                 {asking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                 <span>Ask</span>

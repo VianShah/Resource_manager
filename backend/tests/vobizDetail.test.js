@@ -190,3 +190,22 @@ test('API: live detail is saved, and demo mode replays that saved copy (no outsi
     await new Promise((r) => server.close(r));
   }
 });
+
+test('API: an expired AWS sign-in does not lock the app in demo when another live source is connected', async () => {
+  const reg = registry(fakeVobiz().fn);
+  const app = await createApp({
+    initialDemoMode: true,
+    vendorRegistry: reg,
+    vendorStore: reg.store,
+    snapshotStore: new SnapshotStore({ dir: path.join(os.tmpdir(), `vd-mode-${uniq()}`) }),
+    credentialDetector: async () => ({ detected: false, accountId: null, source: 'None detected' }),
+  });
+  const server = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  try {
+    const res = await postJson(`http://127.0.0.1:${server.address().port}`, '/api/mode', { demoMode: false });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.demoMode, false);
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});

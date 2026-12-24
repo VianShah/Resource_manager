@@ -118,7 +118,7 @@ export default function ResourceDrawer({
               <button
                 type="button"
                 onClick={() => copyValue('id', resource.id)}
-                className="rounded p-1 text-zinc-400 transition hover:text-[#FF9900]"
+                className="rounded p-1 text-zinc-400 transition hover:text-[#087A66]"
                 title="Copy Resource ID"
                 aria-label="Copy Resource ID"
               >
@@ -158,11 +158,11 @@ export default function ResourceDrawer({
                 <select
                   value={resource.product || 'Extras'}
                   onChange={(e) => onReassignProduct(resource, e.target.value)}
-                  className="bg-transparent font-mono text-xs font-semibold text-[#FF9900] outline-none"
+                  className="bg-transparent font-mono text-xs font-semibold text-[#087A66] outline-none"
                   aria-label="Reassign Product Tag"
                 >
                   {PRODUCT_ORDER.map((prod) => (
-                    <option key={prod} value={prod} className="bg-[#111114] text-zinc-100">
+                    <option key={prod} value={prod} className="bg-[var(--cp-surface)] text-zinc-100">
                       {PRODUCT_THEME[prod]?.label || prod}
                     </option>
                   ))}
@@ -207,7 +207,7 @@ export default function ResourceDrawer({
                 href={consoleUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-[#FF9900] px-3 py-1.5 font-bold text-[#252F3E] transition hover:bg-[#ffad33]"
+                className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-[#18181b] px-3 py-1.5 font-bold text-white transition hover:bg-[#3f3f46]"
               >
                 <span>Open in AWS Console</span>
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -219,7 +219,7 @@ export default function ResourceDrawer({
           <div className="cp-subcard rounded-xl p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[var(--cp-muted)]">
-                <DollarSign className="h-3.5 w-3.5 text-[#FF9900]" />
+                <DollarSign className="h-3.5 w-3.5 text-[#087A66]" />
                 <span>Estimated Run-Rate &amp; 7D Profile</span>
               </div>
               <span className="font-mono text-[11px] text-[var(--cp-muted)]">
@@ -228,7 +228,7 @@ export default function ResourceDrawer({
             </div>
             <div className="mt-3 flex items-end justify-between gap-4">
               <div>
-                <div className="font-mono text-xl font-bold text-[#FF9900] tabular-nums">
+                <div className="font-mono text-xl font-bold text-[#087A66] tabular-nums">
                   ${Number(resource.estimatedMonthlyUsd || 0).toFixed(2)}/mo
                 </div>
                 <div className="font-mono text-[11px] text-zinc-400">
@@ -278,7 +278,7 @@ export default function ResourceDrawer({
                       <button
                         type="button"
                         onClick={() => copyValue(key, val)}
-                        className="text-[var(--cp-muted)] hover:text-[#FF9900]"
+                        className="text-[var(--cp-muted)] hover:text-[#087A66]"
                         title={`Copy ${key}`}
                       >
                         {copiedKey === key ? (
@@ -300,7 +300,7 @@ export default function ResourceDrawer({
           {/* Tags */}
           <div>
             <div className="mb-2.5 flex items-center gap-2 font-semibold uppercase tracking-wider text-[var(--cp-muted)]">
-              <Tag className="h-3.5 w-3.5 text-[#FF9900]" />
+              <Tag className="h-3.5 w-3.5 text-[#087A66]" />
               <span>Resource Tags ({tags.length})</span>
             </div>
             {tags.length > 0 ? (

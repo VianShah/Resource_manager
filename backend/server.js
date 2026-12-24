@@ -28,7 +28,7 @@ import { defaultSnapshotStore } from './core/snapshotStore.js';
 import { computeClientBurn } from './core/clientBurn.js';
 import { loadClientConfig } from './core/clientConfig.js';
 import { vobizByNumber, vobizDay } from './vendors/vobiz.js';
-import { sarvamDayAllocation, daysInRange } from './vendors/sarvamvoice.js';
+import { sarvamDayAllocation, daysInRange, SARVAM_COST_RULE } from './vendors/sarvamvoice.js';
 import { fetchVoizClients, isVoizConfigured } from './core/voizPlatform.js';
 import { createSelfClient } from './core/selfClient.js';
 import { mountMcp } from './core/mcp.js';
@@ -384,7 +384,10 @@ export async function createApp({
       clearCredentialCache();
       const credentials = await credentialDetector({ forceCheck: true });
 
-      if (!requestedDemo && !credentials.detected) {
+      // Sarvam, Voiz and Vobiz are live without AWS, so an expired AWS sign-in must not lock the app in demo.
+      const env = vendorRegistry.env;
+      const otherLiveSource = Boolean(env.SARVAM_APPS_API_KEY || env.VOBIZ_AUTH_ID || isVoizConfigured(env));
+      if (!requestedDemo && !credentials.detected && !otherLiveSource) {
         return res.status(400).json({
           error:
             'No valid AWS credentials detected via standard SDK chain (~/.aws/credentials, environment variables, or IAM role). Configure credentials or keep Demo Mode enabled.',
@@ -1036,6 +1039,7 @@ export async function createApp({
           to: toDay,
           configSource: configDay.source,
           vobizNumbers: vob?.data?.numbers ? { numbers: vob.data.numbers.numbers, mapped: Object.keys(configDay.vobizNumbers || {}), unexplainedCallCostInr: vob.data.numbers.unexplainedCallCostInr } : null,
+          costRule: SARVAM_COST_RULE,
           generatedAt: new Date().toISOString(),
         };
         await snapshotStore.write(snapKeyDay, payloadDay).catch(() => {});

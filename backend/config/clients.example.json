@@ -43,6 +43,13 @@
   "voizOrgs": {
     "<Voiz org id>": "client-a"
   },
+  "kollectClients": {
+    "client-a": "<Kollect client_id>"
+  },
+  "_payoutPctNote": "Payout % we earn on collections, per DPD bucket. Commercial terms: keep real rates out of the repo.",
+  "payoutPct": {
+    "client-a": { "0-30": 0, "30-60": 0, "60-90": 0, "90-180": 0, "180-360": 0, "360-700": 0, "700+": 0 }
+  },
   "campaignNames": {
     "<Sarvam campaign_id>": "Readable campaign name"
   }

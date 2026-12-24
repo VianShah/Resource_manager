@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 
 import { fetchClients } from '../api/client.js';
+import CostToCollect from './CostToCollect.jsx';
+import DateRange, { todayIst } from './DateRange.jsx';
 import { timeAgo } from '../utils/timeAgo.js';
 import { MONTH_NAMES, monthLabel } from '../utils/months.js';
 
@@ -161,7 +163,7 @@ function CampaignGroup({ source, rows }) {
               return (
                 <tr
                   key={`${c.source}-${c.id}-${c.agent || ''}`}
-                  className="transition hover:bg-white/[0.02]"
+                  className="transition hover:bg-black/[0.03]"
                   title={`${c.source}${c.agent ? ` · ${c.agent}` : ''}${c.firstActivity ? ` · first ${c.firstActivity}` : ''}${c.lastActivity ? ` · last ${c.lastActivity}` : ''}${v ? `\n${v.sentence}` : ''}\n${c.costBasis}`}
                 >
                   <td className="max-w-[220px] py-2 pr-3 font-sans">
@@ -204,7 +206,7 @@ function CampaignGroup({ source, rows }) {
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-[#FF9900] hover:underline"
+          className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-[#087A66] hover:underline"
         >
           {open ? (
             <>
@@ -270,7 +272,7 @@ function ReconciliationTable({ data }) {
         </thead>
         <tbody className="divide-y divide-[var(--cp-border)]/70 font-mono text-zinc-200">
           {data.reconciliation.map((r) => (
-            <tr key={r.id} className="hover:bg-white/[0.02]">
+            <tr key={r.id} className="hover:bg-black/[0.03]">
               <td className="py-2.5 pr-3 font-sans font-medium text-zinc-100">{r.name}</td>
               <td className="py-2.5 pr-3 text-right tabular-nums">{inr(r.shownInr)}</td>
               {cols.map((b) => {
@@ -309,13 +311,13 @@ function BucketCard({ b, total, selected, onSelect }) {
       aria-expanded={selected}
       data-testid={`client-${b.id}`}
       className={`cp-card-interactive group flex h-full flex-col justify-between gap-4 rounded-2xl p-5 text-left ${
-        selected ? 'border-[#FF9900] bg-[#151821]' : meta.cardTone
+        selected ? 'border-[#0B9E84] bg-[var(--cp-surface-2)]' : meta.cardTone
       }`}
     >
       {/* Top: Identity & Share */}
       <div className="flex w-full items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="truncate font-display text-base font-semibold text-zinc-50 group-hover:text-[#FF9900] transition-colors">
+          <div className="truncate font-display text-base font-semibold text-zinc-50 group-hover:text-[#087A66] transition-colors">
             {b.name}
           </div>
           {b.kind !== 'client' && (
@@ -385,9 +387,8 @@ function BucketCard({ b, total, selected, onSelect }) {
       <div className="flex w-full items-center justify-between border-t border-[var(--cp-border)] pt-3 text-xs">
         <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
           {b.kind !== 'client' ? `${b.services.length} services` : b.minutes ? `${b.minutes.toLocaleString('en-IN')} min` : 'No minutes'}
-          {b.kind === 'client' && b.grossPerMinInr !== null ? ` · ${inr2(b.grossPerMinInr)}/min` : ''}
         </span>
-        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-300 transition-colors group-hover:text-[#FF9900]">
+        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-300 transition-colors group-hover:text-[#087A66]">
           <span>Inspect</span>
           <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
         </span>
@@ -397,17 +398,31 @@ function BucketCard({ b, total, selected, onSelect }) {
 }
 
 /** Spacious slide-over drawer displaying full client breakdown, service split, fixed/var & campaigns. */
-function ClientInspectorDrawer({ bucket, buckets, total, month, onSelectBucket, onClose }) {
+function ClientInspectorDrawer({ open, bucket, loading, error, total, range, onRange, onClose }) {
   useEffect(() => {
-    if (!bucket) return;
+    if (!open) return;
     function onKey(e) {
       if (e.key === 'Escape') onClose();
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [bucket, onClose]);
+  }, [open, onClose]);
 
-  if (!bucket) return null;
+  if (!open) return null;
+  if (!bucket) {
+    // New dates are loading (or have nothing for this client): keep the panel and its dates, never old numbers.
+    return (
+      <div className="fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-sm" onClick={onClose}>
+        <aside role="dialog" aria-modal="true" aria-label="Client burn details" onClick={(e) => e.stopPropagation()} className="cp-card flex h-full w-full max-w-3xl flex-col gap-4 border-y-0 border-r-0 p-6 shadow-2xl">
+          <div className="flex items-start justify-between gap-3">
+            <DateRange from={range.from} to={range.to} onChange={onRange} />
+            <button type="button" onClick={onClose} aria-label="Close client details" className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"><X className="h-5 w-5" /></button>
+          </div>
+          <p className="text-xs text-zinc-400">{error || (loading ? 'Loading these dates. The first load of a range can take a minute.' : 'No spend for this client in these dates.')}</p>
+        </aside>
+      </div>
+    );
+  }
 
   const share = total > 0 ? Math.round((bucket.grossInr / total) * 1000) / 10 : 0;
   const meta = kindMeta(bucket.kind);
@@ -417,7 +432,7 @@ function ClientInspectorDrawer({ bucket, buckets, total, month, onSelectBucket, 
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-black/75 backdrop-blur-sm"
+      className="fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-sm"
       onClick={onClose}
     >
       <aside
@@ -438,7 +453,7 @@ function ClientInspectorDrawer({ bucket, buckets, total, month, onSelectBucket, 
                 <span className="rounded-md border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-2 py-0.5 font-mono text-[11px] text-zinc-300 tabular-nums">
                   {share}% of total burn
                 </span>
-                <span className="text-xs text-zinc-500">{monthLabel(month)}</span>
+                <span className="text-xs text-zinc-500">{range.from === range.to ? ddMonYyyy(range.from) : `${ddMonYyyy(range.from)} to ${ddMonYyyy(range.to)}`}</span>
               </div>
               <h3 className="mt-2 font-display text-xl font-bold text-zinc-50">{bucket.name}</h3>
             </div>
@@ -452,54 +467,20 @@ function ClientInspectorDrawer({ bucket, buckets, total, month, onSelectBucket, 
             </button>
           </div>
 
-          {/* Quick Client Switcher */}
-          {buckets.length > 1 && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {buckets.map((item) => {
-                const active = item.id === bucket.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onSelectBucket(item.id)}
-                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
-                      active
-                        ? 'border-[#FF9900] bg-[#FF9900]/15 text-[#FF9900]'
-                        : 'border-[var(--cp-border)] bg-[var(--cp-surface-2)] text-zinc-400 hover:text-zinc-100'
-                    }`}
-                  >
-                    {item.name}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <div className="mt-3">
+            <DateRange from={range.from} to={range.to} onChange={onRange} />
+          </div>
         </div>
 
         {/* Body */}
         <div className="flex-1 space-y-6 overflow-y-auto p-6">
-          {/* Spend summary: everything this client burned, all services */}
-          <div className={`grid grid-cols-1 gap-3 ${lean ? '' : 'sm:grid-cols-3'}`}>
-            <div className="cp-subcard rounded-xl border-[#FF9900]/35 p-4">
-              <div className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">Spend</div>
-              <div className="mt-1 font-mono text-2xl font-bold text-zinc-50 tabular-nums">{inr(bucket.grossInr)}</div>
-              <div className="mt-0.5 text-[11px] text-zinc-500">All services, this period</div>
-            </div>
-            {!lean && (<div className="cp-subcard rounded-xl p-4">
-              <div className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">Minutes</div>
-              <div className="mt-1 font-mono text-2xl font-bold text-zinc-50 tabular-nums">
-                {bucket.minutes ? bucket.minutes.toLocaleString('en-IN') : '—'}
-              </div>
-              <div className="mt-0.5 text-[11px] text-zinc-500">Billed call minutes</div>
-            </div>)}
-            {!lean && (<div className="cp-subcard rounded-xl p-4">
-              <div className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">Cost per minute</div>
-              <div className="mt-1 font-mono text-2xl font-bold text-zinc-50 tabular-nums">
-                {bucket.grossPerMinInr !== null ? inr2(bucket.grossPerMinInr) : '—'}
-              </div>
-              <div className="mt-0.5 text-[11px] text-zinc-500">Spend ÷ minutes</div>
-            </div>)}
+          {/* Spend, then what it cost to collect. Agent and phone minutes are different things, so no blended per-minute rate. */}
+          <div className="cp-subcard rounded-xl border-[#0B9E84]/35 p-4">
+            <div className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">Spend</div>
+            <div className="mt-1 text-2xl font-bold text-zinc-50 tabular-nums">{inr(bucket.grossInr)}</div>
+            <div className="mt-0.5 text-[11px] text-zinc-500">Services billed or measured for this client in these dates</div>
           </div>
+          {bucket.kind === 'client' && <CostToCollect clientId={bucket.id} from={range.from} to={range.to} />}
 
           {/* Fixed vs Variable + Unit Economics */}
           {bucket.grossInr > 0 && !lean && (
@@ -510,10 +491,6 @@ function ClientInspectorDrawer({ bucket, buckets, total, month, onSelectBucket, 
             >
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-display font-semibold text-zinc-200">Fixed vs. Variable Cost</span>
-                <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
-                  {bucket.minutes ? `${bucket.minutes.toLocaleString('en-IN')} min` : 'No minutes'}
-                  {bucket.grossPerMinInr !== null ? ` · ${inr2(bucket.grossPerMinInr)}/min` : ''}
-                </span>
               </div>
               <div className="mt-3 flex justify-between font-mono text-xs tabular-nums">
                 <span className="text-amber-300">
@@ -539,7 +516,7 @@ function ClientInspectorDrawer({ bucket, buckets, total, month, onSelectBucket, 
               <div className="cp-subcard overflow-hidden rounded-xl">
                 <table className="w-full text-xs">
                   <thead>
-                    <tr className="border-b border-[var(--cp-border)] bg-[#0b0d12] text-left text-[11px] uppercase tracking-wide text-zinc-500">
+                    <tr className="border-b border-[var(--cp-border)] bg-[var(--cp-surface-2)] text-left text-[11px] uppercase tracking-wide text-zinc-500">
                       <th className="px-4 py-2.5 font-medium">Service</th>
                       <th className="px-4 py-2.5 text-right font-medium">Spend</th>
                       <th className="px-4 py-2.5 text-right font-medium">Min</th>
@@ -547,7 +524,7 @@ function ClientInspectorDrawer({ bucket, buckets, total, month, onSelectBucket, 
                   </thead>
                   <tbody className="divide-y divide-[var(--cp-border)]/70">
                     {bucket.services.map((s) => (
-                      <tr key={s.id} className="align-top hover:bg-white/[0.02]">
+                      <tr key={s.id} className="align-top hover:bg-black/[0.03]">
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2 font-medium text-zinc-100">
                             <span
@@ -566,7 +543,7 @@ function ClientInspectorDrawer({ bucket, buckets, total, month, onSelectBucket, 
                               </summary>
                               <div className="mt-1 space-y-0.5 font-mono text-[10px] text-zinc-400">
                                 {s.resources.map((r) => (
-                                  <details key={`${r.product}-${r.name}`} className="rounded bg-white/[0.02] px-1">
+                                  <details key={`${r.product}-${r.name}`} className="rounded bg-black/[0.03] px-1">
                                     <summary className="flex cursor-pointer items-baseline gap-2">
                                       <span className="min-w-0 flex-1 truncate">{r.name}</span>
                                       <span className="text-zinc-500">{r.service}</span>
@@ -693,7 +670,7 @@ function AuditDrawer({ mode, data, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-black/75 backdrop-blur-sm"
+      className="fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-sm"
       onClick={onClose}
     >
       <aside
@@ -767,7 +744,7 @@ function AuditDrawer({ mode, data, onClose }) {
  */
 const ddMonYyyy = (iso) => `${iso.slice(8, 10)}-${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(iso.slice(5, 7)) - 1]}-${iso.slice(0, 4)}`;
 
-export default function ClientBurnPanel({ demoMode, month, date = null, dateTo = null }) {
+export default function ClientBurnPanel({ demoMode, month, date = null, dateTo = null, onRange }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -791,7 +768,6 @@ export default function ClientBurnPanel({ demoMode, month, date = null, dateTo =
 
   useEffect(() => {
     setData(null);
-    setSelectedClientId(null);
   }, [month, date, dateTo]);
 
   useEffect(() => {
@@ -799,6 +775,8 @@ export default function ClientBurnPanel({ demoMode, month, date = null, dateTo =
   }, [load, demoMode]);
 
   const total = data?.totals?.grossInr || 0;
+  const monthEnd = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  const range = date ? { from: date, to: dateTo || date } : { from: `${month}-01`, to: monthEnd < todayIst() ? monthEnd : todayIst() };
   const selectedBucket =
     data?.buckets?.find((b) => b.id === selectedClientId) || null;
   const allMatched =
@@ -886,7 +864,7 @@ export default function ClientBurnPanel({ demoMode, month, date = null, dateTo =
             <div className="flex flex-wrap items-center gap-x-8 gap-y-2">
               <div>
                 <div className="text-[11px] font-medium text-zinc-400">Total spend, all clients and services</div>
-                <div className="font-mono text-lg font-bold text-[#FF9900] tabular-nums">
+                <div className="font-mono text-lg font-bold text-[#087A66] tabular-nums">
                   {inr(data.totals.grossInr)}
                 </div>
               </div>
@@ -930,11 +908,13 @@ export default function ClientBurnPanel({ demoMode, month, date = null, dateTo =
       )}
 
       <ClientInspectorDrawer
+        open={Boolean(selectedClientId)}
         bucket={selectedBucket}
-        buckets={data?.buckets || []}
+        loading={loading}
+        error={error}
         total={total}
-        month={month}
-        onSelectBucket={setSelectedClientId}
+        range={range}
+        onRange={onRange}
         onClose={() => setSelectedClientId(null)}
       />
 

@@ -1,3 +1,4 @@
+import { VendorRegistry } from '../core/vendorRegistry.js';
 import './_env.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -127,6 +128,7 @@ test('API endpoints support resource discovery, EC2 SSE transitions, mode guard,
     costService,
     sseEmitter,
     mockStore,
+    vendorRegistry: new VendorRegistry({ env: {} }), // no other live source, whatever this machine's .env holds
     learningService: createLearningService({ env: {} }),
     credentialDetector: async () => ({
       detected: false,

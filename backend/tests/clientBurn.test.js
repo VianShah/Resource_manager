@@ -347,8 +347,8 @@ test('one day: Sarvam from stored roll-ups per agent and campaign; agents withou
   const r = await sarvamDayAllocation({ env: { SARVAM_APP_IDS: 'App-71416bad-0055,App-942dce58-6fdd', SARVAM_VOICE_RATE_INR_PER_MIN: '3.15', SARVAM_AGENT_LABELS: '71416bad-0055=Dev;942dce58-6fdd=Main' }, store, day: '2026-11-29' });
   assert.equal(r.status, 'ok');
   assert.deepEqual(r.missing, ['Main']);
-  assert.equal(r.allocation.agents[0].costInr, 110.25); // 35 units x 3.15
-  assert.deepEqual(r.allocation.campaigns.map((c) => [c.campaignId, c.costInr]), [['K-1', 78.75], ['none', 31.5]]);
+  assert.equal(r.allocation.agents[0].costInr, 78.75); // 25 talk units x 3.15; the 10 zero-second connects are free
+  assert.deepEqual(r.allocation.campaigns.map((c) => [c.campaignId, c.costInr]), [['K-1', 63], ['none', 15.75]]);
   const none = await sarvamDayAllocation({ env: { SARVAM_APP_IDS: 'App-x', SARVAM_VOICE_RATE_INR_PER_MIN: '3.15' }, store, day: '2026-11-29' });
   assert.equal(none.status, 'missing');
 });

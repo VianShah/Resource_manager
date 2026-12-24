@@ -98,7 +98,7 @@ function SortHeader({ label, column, sortBy, sortDir, onSort }) {
       type="button"
       onClick={() => onSort(column)}
       className={`inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider transition ${
-        active ? 'text-[#FF9900]' : 'text-zinc-400 hover:text-zinc-100'
+        active ? 'text-[#087A66]' : 'text-zinc-400 hover:text-zinc-100'
       }`}
     >
       <span>{label}</span>
@@ -288,7 +288,7 @@ export default function ResourceTable({
   }
 
   const selectClass =
-    'cp-subcard rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 outline-none transition hover:border-zinc-600 focus:border-[#FF9900]';
+    'cp-subcard rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 outline-none transition hover:border-zinc-600 focus:border-[#0B9E84]';
 
   return (
     <section id="resource-inventory" className="cp-card overflow-hidden rounded-2xl" aria-label="Resource Inventory">
@@ -314,7 +314,7 @@ export default function ResourceTable({
                 onChange={(e) => onSearchChange(e.target.value)}
                 placeholder="Filter name, ID, tag..."
                 aria-label="Filter resources by name, ID, or tag"
-                className="cp-subcard w-full rounded-lg py-1.5 pl-8 pr-7 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-[#FF9900]"
+                className="cp-subcard w-full rounded-lg py-1.5 pl-8 pr-7 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-[#0B9E84]"
               />
               {searchQuery && (
                 <button
@@ -428,7 +428,7 @@ export default function ResourceTable({
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-zinc-800 bg-[#0D0D10]">
+            <tr className="border-b border-zinc-800 bg-[var(--cp-surface-2)]">
               <th className="px-4 py-3">
                 <SortHeader label="Product" column="product" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
               </th>
@@ -462,7 +462,7 @@ export default function ResourceTable({
             {loading && resources.length === 0 ? (
               <tr>
                 <td colSpan={9} className="px-4 py-12 text-center text-zinc-400">
-                  <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-[#FF9900]" />
+                  <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-[#087A66]" />
                   Discovering AWS resources across selected regions...
                 </td>
               </tr>
@@ -552,7 +552,7 @@ export default function ResourceTable({
 
                             <td className="px-4 py-3">
                               <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 font-medium text-zinc-100 group-hover:text-[#FF9900]">
+                                <div className="flex items-center gap-1.5 font-medium text-zinc-100 group-hover:text-[#087A66]">
                                   <span className="truncate">{item.name}</span>
                                   <PanelRightOpen
                                     className="h-3.5 w-3.5 shrink-0 text-zinc-500 opacity-0 transition group-hover:opacity-100"
@@ -631,7 +631,7 @@ export default function ResourceTable({
                                       onClick={() => onOpenActionModal(item, 'reboot')}
                                       title="Reboot EC2 Instance"
                                       aria-label={`Reboot ${item.name}`}
-                                      className="rounded-md border border-zinc-700 p-1.5 text-zinc-300 transition hover:border-[#FF9900]/50 hover:text-[#FF9900] disabled:cursor-not-allowed disabled:opacity-30"
+                                      className="rounded-md border border-zinc-700 p-1.5 text-zinc-300 transition hover:border-[#0B9E84]/50 hover:text-[#087A66] disabled:cursor-not-allowed disabled:opacity-30"
                                     >
                                       <RotateCw className="h-3 w-3" />
                                     </button>
@@ -647,7 +647,7 @@ export default function ResourceTable({
                                     className="cp-subcard rounded-md px-2 py-1 font-mono text-[11px] text-zinc-300 outline-none hover:border-zinc-500"
                                   >
                                     {PRODUCT_ORDER.map((prod) => (
-                                      <option key={prod} value={prod} className="bg-[#111114] text-zinc-100">
+                                      <option key={prod} value={prod} className="bg-[var(--cp-surface)] text-zinc-100">
                                         {PRODUCT_THEME[prod]?.label || prod}
                                       </option>
                                     ))}

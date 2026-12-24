@@ -92,7 +92,7 @@ test('Sarvam: talk time, today, per-agent table and periods (last 7 left blank u
   assert.equal(u['Answered today'], 7);
   assert.equal(u['Minutes spoken today'], 7); // (300 + 120) s = 7 min
   assert.equal(u['Talk time this month'], Math.round((7 * 600 + 420) / 60));
-  assert.equal(u['Billed minutes (each connected call, min 1, rounded up)'], 7 * 12 + 9);
+  assert.equal(u['Billed minutes (calls with talk time, rounded up)'], 7 * 12 + 9);
   assert.equal(v.periods.todayInr, Math.round(9 * 3.29 * 100) / 100);
   assert.equal(v.periods.last7Inr, null, 'agent B has no 21-27 Nov days loaded yet, so the week is not complete');
   assert.match(v.notes.join(' '), /Last 7 days is still loading/);
@@ -103,19 +103,21 @@ test('Sarvam: talk time, today, per-agent table and periods (last 7 left blank u
   resetSarvamPause();
 });
 
-test('Sarvam bills every connected call at least one 60s unit; old cached days are converted without a re-fetch', async () => {
+test('Sarvam is costed on talk time only; zero-second connects are free, also in days already stored', async () => {
   const { aggregateAttempts, billedUnits } = await import('../vendors/sarvamvoice.js');
   const rows = [
-    { connectivity_status: 'connected', duration_in_seconds: 0, start_datetime: '2026-11-27T05:00:00' }, // 1 unit
+    { connectivity_status: 'connected', duration_in_seconds: 0, start_datetime: '2026-11-27T05:00:00' }, // free: nobody talked
     { connectivity_status: 'connected', duration_in_seconds: 29, start_datetime: '2026-11-27T05:00:00' }, // 1 unit
     { connectivity_status: 'connected', duration_in_seconds: 61, start_datetime: '2026-11-27T05:00:00' }, // 2 units
     { connectivity_status: 'not_connected', duration_in_seconds: 0, start_datetime: '2026-11-27T05:00:00' }, // free
   ];
   const agg = aggregateAttempts(rows, 3.15);
-  assert.equal(agg.billedUnits, 4);
-  assert.equal(agg.costInr, 12.6);
+  assert.equal(billedUnits(agg), 3);
+  assert.equal(agg.costInr, 9.45);
+  assert.equal(billedUnits(agg.campaigns.none), 3, 'campaign split follows the same rule');
+  assert.equal(agg.hourly.reduce((t, h) => t + billedUnits(h), 0), 3, 'and so do the hours');
   const { billedUnits: _drop, ...oldShape } = agg; // a day cached before billedUnits existed
-  assert.equal(billedUnits(oldShape), 4, 'billableMin 3 + one zero-second connected call');
+  assert.equal(billedUnits(oldShape), 3);
 });
 
 test('Sarvam timeline covers the last 30 days; a day missing for any agent is null, not zero', async () => {

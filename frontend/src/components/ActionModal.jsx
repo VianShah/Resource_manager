@@ -32,7 +32,7 @@ const ACTION_CONFIG = {
     transitionalState: 'rebooting',
     icon: RotateCw,
     accent: 'border-amber-500/30 bg-amber-500/10 text-amber-400',
-    button: 'bg-[#FF9900] hover:bg-[#ffad33] text-[#252F3E]',
+    button: 'bg-[#18181b] hover:bg-[#3f3f46] text-white',
     warning:
       'Rebooting performs an OS-level restart while keeping the instance on the same physical host, retaining its private/public IP addresses and ephemeral volumes.',
   },
@@ -73,7 +73,7 @@ export default function ActionModal({ modalState, demoMode, submitting, onClose,
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
       onClick={() => !submitting && onClose()}
     >
       <div
@@ -130,8 +130,8 @@ export default function ActionModal({ modalState, demoMode, submitting, onClose,
           </div>
         </div>
 
-        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#FF9900]/30 bg-[#FF9900]/5 p-3 text-xs">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#FF9900]" />
+        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#0B9E84]/30 bg-[#0B9E84]/5 p-3 text-xs">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#087A66]" />
           <p>{cfg.warning}</p>
         </div>
 

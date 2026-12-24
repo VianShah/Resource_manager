@@ -8,7 +8,6 @@ import {
   Copy,
   FlaskConical,
   Info,
-  Layers,
   RefreshCw,
   Terminal,
   X,
@@ -27,6 +26,7 @@ import {
   triggerResourceAction,
   reassignResourceProduct,
   setAppMode,
+  fetchTenants,
 } from './api/client.js';
 import { downloadExport } from './utils/exportUtils.js';
 import { useCloudPulseStream } from './hooks/useCloudPulseStream.js';
@@ -44,14 +44,44 @@ import AwsLearningCenter from './components/AwsLearningCenter.jsx';
 import ProductPortfolioCards from './components/ProductPortfolioCards.jsx';
 import VendorsPanel from './components/VendorsPanel.jsx';
 import ClientBurnPanel from './components/ClientBurnPanel.jsx';
+import TenantPanel, { defaultRange } from './components/TenantPanel.jsx';
+import Sidebar from './components/Sidebar.jsx';
 import MonthSwitch from './components/MonthSwitch.jsx';
 import { monthChoices } from './utils/months.js';
 import { timeAgo, istStamp } from './utils/timeAgo.js';
 import { SSO_ERROR_RE, buildAwsErrorBanner, describeAwsError } from './utils/awsErrors.js';
 
+const PAGES = {
+  overview: { label: 'Overview', sub: 'Spend across every client, product and AWS service.' },
+  clients: { label: 'All clients', sub: 'Every client side by side. Tap a card for its services and campaigns.' },
+  products: { label: 'Products', sub: 'AWS cost per product, day by day.' },
+  aws: { label: 'AWS & Fleet', sub: 'Account-wide AWS spend, running resources and controls.' },
+  services: { label: 'Individual services', sub: 'Sarvam, Vobiz, Voiz, LiveKit and the rest, one by one.' },
+  learning: { label: 'AWS Learning', sub: 'Reference and Q&A on the AWS services in use.' },
+};
+/** The page lives in the address (#client/<id>), so a client page can be bookmarked and Back works. */
+const pageFromHash = () => {
+  const id = decodeURIComponent(window.location.hash.replace(/^#\/?/, ''));
+  return PAGES[id] || /^client\/[\w-]+$/.test(id) ? id : 'overview';
+};
+
 export default function App() {
-  const [activeView, setActiveView] = useState('command-center');
-  const [homeFocus, setHomeFocus] = useState('all'); // 'all' | 'clients' | 'products' | 'aws'
+  const [page, setPageState] = useState(pageFromHash);
+  const setPage = useCallback((id) => {
+    window.location.hash = id;
+    setPageState(id);
+    window.scrollTo(0, 0);
+  }, []);
+  useEffect(() => {
+    const onHash = () => setPageState(pageFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [tenants, setTenants] = useState([]);
+  const [tenantsNote, setTenantsNote] = useState('Loading clients…');
+  const [clientRange, setClientRange] = useState(defaultRange);
+  const [ready, setReady] = useState(false); // the server has said whether this is live or demo
   const [demoDetailsOpen, setDemoDetailsOpen] = useState(false);
   const [learningStatus, setLearningStatus] = useState(null);
   const [productSummary, setProductSummary] = useState(null);
@@ -104,6 +134,26 @@ export default function App() {
   const [banner, setBanner] = useState(null);
   const [copiedCli, setCopiedCli] = useState(false);
   const [toasts, setToasts] = useState([]);
+
+  // Client list for the sidebar, with each client's cost in the chosen dates.
+  useEffect(() => {
+    if (!ready) return undefined;
+    if (demoMode) {
+      setTenants([]);
+      setTenantsNote('Client pages need live data. Open Settings and choose Live.');
+      return undefined;
+    }
+    let live = true;
+    setTenantsNote((prev) => (prev === null ? null : 'Loading clients…'));
+    fetchTenants(clientRange)
+      .then((r) => {
+        if (!live) return;
+        setTenants(r.tenants || []);
+        setTenantsNote(r.tenants?.length ? null : 'No clients set up yet.');
+      })
+      .catch((e) => live && setTenantsNote(`Clients could not be loaded: ${e.message}`));
+    return () => { live = false; };
+  }, [ready, demoMode, clientRange]);
 
   // Global Cmd+K / Ctrl+K shortcut opens Command Palette
   useEffect(() => {
@@ -264,6 +314,7 @@ export default function App() {
         const health = await fetchHealth();
         if (!active) return;
         setDemoMode(Boolean(health.demoMode));
+        setReady(true);
         hostedRef.current = Boolean(health.hosted); // set before the data loads below so their errors are explained correctly
         setHosted(Boolean(health.hosted));
         setCredentials(health.credentials || null);
@@ -390,7 +441,9 @@ export default function App() {
         type: 'success',
         message: result.demoMode
           ? 'Switched to Demo Mode (simulated AWS resources & Cost Explorer).'
-          : `Connected to Live AWS Account ${result.credentials.accountId} via ${result.credentials.source}.`,
+          : result.credentials?.detected
+            ? `Connected to Live AWS Account ${result.credentials.accountId} via ${result.credentials.source}.`
+            : 'Live data is on for Sarvam, Voiz and Vobiz. AWS is missing until you sign in to AWS again.',
       });
       await Promise.all([
         loadResources({ regions: selectedRegions, notify: true }),
@@ -491,9 +544,26 @@ export default function App() {
     }
   }
 
+  const clientId = page.startsWith('client/') ? page.slice(7) : null;
+  const pageInfo = clientId
+    ? { label: tenants.find((t) => t.id === clientId)?.name || 'Client', sub: 'What this client cost, campaign by campaign.' }
+    : PAGES[page];
+  const isHome = ['overview', 'clients', 'products', 'aws'].includes(page);
+
   return (
-    <div className="min-h-screen text-zinc-100">
+    <div className="min-h-screen text-zinc-100 lg:pl-60">
+      <Sidebar
+        page={page}
+        onNavigate={setPage}
+        tenants={tenants}
+        tenantsNote={tenantsNote}
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        account={demoMode ? 'Demo replay' : 'Live data'}
+      />
       <HeaderBar
+        pageLabel={pageInfo.label}
+        onOpenSidebar={() => setSidebarOpen(true)}
         demoMode={demoMode}
         credentials={credentials}
         modeSwitching={modeSwitching}
@@ -520,16 +590,14 @@ export default function App() {
         exporting={exporting}
         onExport={handleExport}
         onOpenCommandPalette={() => setCommandOpen(true)}
-        activeView={activeView}
-        onChangeView={setActiveView}
-        learningStatus={learningStatus}
-        onJumpToAi={() => {
-          setActiveView('command-center');
-          setTimeout(() => document.getElementById('ai-copilot')?.scrollIntoView({ behavior: 'smooth' }), 60);
-        }}
+        showActions={isHome}
       />
 
-      <main className="mx-auto max-w-[1520px] space-y-6 px-4 py-5 sm:px-6">
+      <main className="mx-auto max-w-[1520px] space-y-6 px-4 py-7 sm:px-6">
+        <div>
+          <h1 className="text-2xl font-bold text-zinc-100">{pageInfo.label}</h1>
+          <p className="mt-1 text-sm text-zinc-400">{pageInfo.sub}</p>
+        </div>
         {demoMode && (
           <div
             role="status"
@@ -538,7 +606,7 @@ export default function App() {
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
-                <FlaskConical className="h-3.5 w-3.5 shrink-0 text-[#E8A838]" />
+                <FlaskConical className="h-3.5 w-3.5 shrink-0 text-[#8A5A00]" />
                 <span className="font-medium text-amber-100">
                   Demo replay
                 </span>
@@ -604,21 +672,21 @@ export default function App() {
                   ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                   : banner.type === 'warning'
                     ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
-                    : 'border-[#FF9900]/30 bg-[#FF9900]/10 text-[#FF9900]'
+                    : 'border-[#0B9E84]/30 bg-[#0B9E84]/10 text-[#087A66]'
             }`}
           >
             <div className="flex min-w-0 flex-1 items-start gap-2.5">
               {banner.type === 'success' ? (
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
               ) : banner.type === 'info' ? (
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#FF9900]" />
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#087A66]" />
               ) : (
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
               )}
               <div className="min-w-0 flex-1 space-y-2">
                 {banner.title && (
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-white">{banner.title}</span>
+                    <span className="font-semibold text-zinc-50">{banner.title}</span>
                     {banner.services?.length > 0 && (
                       <span className="rounded border border-amber-500/30 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
                         {banner.services.join(' · ')}
@@ -636,10 +704,10 @@ export default function App() {
                         setCopiedCli(true);
                         setTimeout(() => setCopiedCli(false), 1800);
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-[#09090B] px-2.5 py-1 font-mono text-[11px] text-zinc-200 transition hover:border-[#FF9900]/60"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-[var(--cp-surface-2)] px-2.5 py-1 font-mono text-[11px] text-zinc-200 transition hover:border-[#0B9E84]/60"
                       title="Copy AWS SSO login command"
                     >
-                      <Terminal className="h-3 w-3 text-[#FF9900]" />
+                      <Terminal className="h-3 w-3 text-[#087A66]" />
                       <span>{banner.cliCommand}</span>
                       {copiedCli ? (
                         <Check className="h-3 w-3 text-emerald-400" />
@@ -652,7 +720,7 @@ export default function App() {
                         type="button"
                         disabled={modeSwitching}
                         onClick={() => handleToggleMode(true)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF9900] px-2.5 py-1 text-[11px] font-bold text-[#252F3E] transition hover:bg-[#ffad33] disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#18181b] px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-[#3f3f46] disabled:opacity-50"
                       >
                         <FlaskConical className="h-3 w-3" />
                         <span>Switch to Demo Mode</span>
@@ -689,64 +757,28 @@ export default function App() {
           </div>
         )}
 
-        {activeView === 'vendors' ? (
+        {clientId ? (
+          demoMode ? (
+            <p className="text-sm text-zinc-400">{tenantsNote}</p>
+          ) : (
+            <TenantPanel clientId={clientId} range={clientRange} onRangeChange={setClientRange} />
+          )
+        ) : page === 'services' ? (
           <VendorsPanel costs={costs} demoMode={demoMode} awsError={awsCostError} hosted={hosted} />
-        ) : activeView === 'learning-center' ? (
+        ) : page === 'learning' ? (
           <AwsLearningCenter
             initialStatus={learningStatus}
             onStatusChange={setLearningStatus}
           />
         ) : (
           <>
-            {/* Home Screen Control Bar: Month Switch + Section Focus */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <MonthSwitch month={month} day={day} dayTo={dayTo} onChange={handleChangeMonth} onDay={handleChangeDay} />
+            <MonthSwitch month={month} day={day} dayTo={dayTo} onChange={handleChangeMonth} onDay={handleChangeDay} />
 
-              <div className="flex flex-wrap items-center gap-2">
-                <div
-                  role="tablist"
-                  aria-label="Home section focus"
-                  className="cp-subcard inline-flex flex-wrap items-center gap-0.5 rounded-xl p-1 text-xs"
-                >
-                  {[
-                    { id: 'all', label: 'All Overview' },
-                    { id: 'clients', label: 'Clients' },
-                    { id: 'products', label: 'Products' },
-                    { id: 'aws', label: 'AWS & Fleet' },
-                  ].map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={homeFocus === tab.id}
-                      onClick={() => setHomeFocus(tab.id)}
-                      className={`rounded-lg px-2.5 py-1 font-medium transition ${
-                        homeFocus === tab.id
-                          ? 'bg-zinc-800 text-[#FF9900]'
-                          : 'text-zinc-400 hover:text-zinc-100'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveView('vendors')}
-                  className="cp-subcard inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-[#FF9900]/50 hover:text-[#FF9900]"
-                >
-                  <Layers className="h-3.5 w-3.5 text-[#FF9900]" aria-hidden="true" />
-                  <span>Individual Services</span>
-                </button>
-              </div>
-            </div>
-
-            {(homeFocus === 'all' || homeFocus === 'clients') && (
-              <ClientBurnPanel demoMode={demoMode} month={month} date={day} dateTo={dayTo} />
+            {(page === 'overview' || page === 'clients') && (
+              <ClientBurnPanel demoMode={demoMode} month={month} date={day} dateTo={dayTo} onRange={({ from, to }) => handleChangeDay(from, to)} />
             )}
 
-            {(homeFocus === 'all' || homeFocus === 'products') && (
+            {(page === 'overview' || page === 'products') && (
               <ProductPortfolioCards
                 month={month === monthChoices().current ? null : month}
                 day={day}
@@ -762,7 +794,7 @@ export default function App() {
               />
             )}
 
-            {(homeFocus === 'all' || homeFocus === 'aws') && (
+            {(page === 'overview' || page === 'aws') && (
               <div className="space-y-5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="flex items-baseline gap-2.5">
@@ -849,15 +881,15 @@ export default function App() {
         resources={scopedResources}
         demoMode={demoMode}
         onInspectResource={(resource) => {
-          setActiveView('command-center');
+          setPage('aws');
           setInspectedResource(resource);
         }}
         onFilterService={(svc) => {
-          setActiveView('command-center');
+          setPage('aws');
           setServiceFilter(svc);
         }}
         onSelectProduct={(prod) => {
-          setActiveView('command-center');
+          setPage('aws');
           setProductFilter(prod);
         }}
         onToggleMode={handleToggleMode}
@@ -873,10 +905,10 @@ export default function App() {
         }
         onExport={handleExport}
         onJumpToAi={() => {
-          setActiveView('command-center');
+          setPage('aws');
           setTimeout(() => document.getElementById('ai-copilot')?.scrollIntoView({ behavior: 'smooth' }), 60);
         }}
-        onOpenLearningCenter={() => setActiveView('learning-center')}
+        onOpenLearningCenter={() => setPage('learning')}
       />
 
       <ResourceDrawer

@@ -82,11 +82,11 @@ export default function ConsumptionPanel({ service, serviceName = '', resource =
             <div className="h-40">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chart} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                  <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#a1a1aa' }} interval="preserveStartEnd" />
-                  <YAxis tick={{ fontSize: 10, fill: '#a1a1aa' }} width={44} tickFormatter={(v) => `$${v}`} />
-                  <Tooltip formatter={(v) => usd(v)} contentStyle={{ background: '#111114', border: '1px solid #3f3f46', fontSize: 11 }} />
-                  <Bar dataKey="usd" name="Cost" fill="#FF9900" radius={[2, 2, 0, 0]} maxBarSize={18} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" />
+                  <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#71717a' }} interval="preserveStartEnd" />
+                  <YAxis tick={{ fontSize: 10, fill: '#71717a' }} width={44} tickFormatter={(v) => `$${v}`} />
+                  <Tooltip formatter={(v) => usd(v)} contentStyle={{ background: '#ffffff', border: '1px solid #e4e4e7', fontSize: 11 }} />
+                  <Bar dataKey="usd" name="Cost" fill="#0B9E84" radius={[2, 2, 0, 0]} maxBarSize={18} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -98,10 +98,10 @@ export default function ConsumptionPanel({ service, serviceName = '', resource =
               <div className="h-28">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={hourBars} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-                    <XAxis dataKey="label" tick={{ fontSize: 9, fill: '#a1a1aa' }} interval={2} />
-                    <YAxis tick={{ fontSize: 10, fill: '#a1a1aa' }} width={44} tickFormatter={(v) => `$${v}`} />
-                    <Tooltip formatter={(v) => usd(v)} contentStyle={{ background: '#111114', border: '1px solid #3f3f46', fontSize: 11 }} />
-                    <Bar dataKey="usd" fill="#38bdf8" radius={[2, 2, 0, 0]} maxBarSize={14} />
+                    <XAxis dataKey="label" tick={{ fontSize: 9, fill: '#71717a' }} interval={2} />
+                    <YAxis tick={{ fontSize: 10, fill: '#71717a' }} width={44} tickFormatter={(v) => `$${v}`} />
+                    <Tooltip formatter={(v) => usd(v)} contentStyle={{ background: '#ffffff', border: '1px solid #e4e4e7', fontSize: 11 }} />
+                    <Bar dataKey="usd" fill="#1A7FD4" radius={[2, 2, 0, 0]} maxBarSize={14} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

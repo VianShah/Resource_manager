@@ -1,6 +1,9 @@
 import { awsHourly, awsAdvice, awsDrill, explainAwsError } from './awsExtras.js';
+import { kollectConfigured, kollectQuery, kollectTenant } from './kollectCost.js';
+import { costToCollect, readCapture, readKollect } from './costToCollect.js';
+import { loadClientConfig } from './clientConfig.js';
 import { vobizCallsDay, vobizNumbersList } from '../vendors/vobiz.js';
-import { daysInRange, parseAgentLabels, agentLabel, billedUnits, ratePerMinute, istDay } from '../vendors/sarvamvoice.js';
+import { daysInRange, parseAgentLabels, agentLabel, billedUnits, SARVAM_COST_RULE, ratePerMinute, istDay } from '../vendors/sarvamvoice.js';
 
 /**
  * Read-only data routes behind the MCP analytics tools:
@@ -69,6 +72,16 @@ export function isFinal(snap, day, nowMs = Date.now()) {
   return tooOld || triedRecently;
 }
 
+/**
+ * True when a saved day view priced Sarvam under an older rule and can be rebuilt. Sarvam's daily figures are kept for
+ * 30 days, so an older view is left alone: rebuilding it would lose Sarvam altogether.
+ */
+export function needsReprice(snap, day, nowMs = Date.now()) {
+  return usedOldSarvamRule(snap?.data) && day > addDays(istDay(new Date(nowMs)), -30);
+}
+const usedOldSarvamRule = (data) =>
+  data?.costRule !== SARVAM_COST_RULE && (data?.buckets || []).some((b) => (b.services || []).some((s) => /^Sarvam Voice/.test(s.name || '')));
+
 function dayRow(day, data, final) {
   const services = {};
   const clients = (data.buckets || []).map((b) => {
@@ -80,7 +93,7 @@ function dayRow(day, data, final) {
     }
     return { id: b.id, name: b.name, kind: b.kind, spendInr: Math.round((b.grossInr || 0) * 100) / 100, fixedInr: Math.round(b.fixedInr || 0), variableInr: Math.round(b.variableInr || 0), minutes: Math.round(b.minutes || 0), services: svc };
   });
-  return { date: day, final, totalInr: Math.round((data.totals?.grossInr || 0) * 100) / 100, clients, services, gaps: data.gaps || [] };
+  return { date: day, final, totalInr: Math.round((data.totals?.grossInr || 0) * 100) / 100, clients, services, gaps: [...(data.gaps || []), ...(usedOldSarvamRule(data) ? ['Sarvam: this older day still counts connected calls with 0 seconds as 1 minute each, so it is higher than newer days.'] : [])] };
 }
 
 export function mountAnalytics(app, { self, snapshotStore, vendorRegistry, now = () => new Date() }) {
@@ -100,7 +113,7 @@ export function mountAnalytics(app, { self, snapshotStore, vendorRegistry, now =
       const { from, to, days } = range(req, { today: today() });
       const { done, pending } = await withBudget(days, 3, budget(req, 180_000), async (day) => {
         const snap = await snapshotStore.read(`clients-day-${day}`);
-        if (isFinal(snap, day)) return dayRow(day, snap.data, true);
+        if (isFinal(snap, day) && !needsReprice(snap, day)) return dayRow(day, snap.data, true);
         const data = await self.get(`/api/clients?date=${day}`); // computes and saves the day view
         return dayRow(day, data, day < addDays(today(), -1));
       });
@@ -136,7 +149,7 @@ export function mountAnalytics(app, { self, snapshotStore, vendorRegistry, now =
             talkMin: Math.round((a.seconds || 0) / 60), billedMin: units, costInr: Math.round(units * rate * 100) / 100,
             zeroSecondConnects: Math.max(0, (a.connected || 0) - (a.answered || 0)),
             outsideWindow: a.outboundOutsideWindow || 0,
-            hours: (a.hourly || []).map((h) => ({ hour: h.hour, attempts: h.attempts, connected: h.connected, billedMin: h.units ?? null })),
+            hours: (a.hourly || []).map((h) => ({ hour: h.hour, attempts: h.attempts, connected: h.connected, billedMin: h.units == null ? null : billedUnits(h) })),
             campaigns: Object.keys(a.campaigns || {}).length,
           };
         });
@@ -199,6 +212,98 @@ export function mountAnalytics(app, { self, snapshotStore, vendorRegistry, now =
       const key = `aws-drill:${service}:${serviceName}:${resource?.id}:${gran}:${from}:${to}`;
       const out = await cached(key, 20 * 60_000, () => awsDrill({ service, serviceName, resource, from, to, granularity: gran }));
       res.json(out);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Tenants: one page per client. GET /api/tenants -> the clients; GET /api/tenants/:id?from&to -> its campaigns and cost.
+  // Voiz and Sarvam campaigns come from the client-burn view; Kollect campaigns (by channel) are read through Kollect's read-only API.
+  // cfg.kollectClients maps a CloudPulse client id to the Kollect client_id (e.g. {"<client id>":"<kollect client id>"}).
+  const tenantBurn = async (from, to) => {
+    const key = `tenant-burn:${from}:${to}`;
+    const burn = await cached(key, 5 * 60_000, () => self.get(`/api/clients?from=${from}&to=${to}`));
+    // Days still loading make the totals too low: do not keep that answer, so the next look gets the full one.
+    if ((burn.gaps || []).some((g) => /not fully loaded/.test(g))) cache.delete(key);
+    return burn;
+  };
+  app.get('/api/tenants', async (req, res, next) => {
+    try {
+      const { from, to } = range(req, { today: today(), defaultDays: 30 });
+      const cfg = loadClientConfig();
+      const burn = await tenantBurn(from, to);
+      res.json({
+        from, to,
+        tenants: (burn.buckets || []).filter((b) => b.kind === 'client').map((b) => ({
+          id: b.id, name: b.name, grossInr: b.grossInr, campaigns: (b.campaigns || []).length,
+          hasKollect: Boolean(cfg.kollectClients?.[b.id]),
+        })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/tenants/:id', async (req, res, next) => {
+    try {
+      const { from, to } = range(req, { today: today(), defaultDays: 30 });
+      const cfg = loadClientConfig();
+      const burn = await tenantBurn(from, to);
+      const bucket = (burn.buckets || []).find((b) => b.id === req.params.id && b.kind === 'client');
+      if (!bucket) return res.status(404).json({ error: 'Unknown client.' });
+      const notes = [];
+      let kollect = null;
+      const kollectId = cfg.kollectClients?.[bucket.id];
+      if (kollectId) {
+        if (!kollectConfigured()) notes.push('Kollect is mapped for this client but KOLLECT_MCP_URL / KOLLECT_MCP_KEY are not set on the server, so Kollect campaigns are missing.');
+        else {
+          try {
+            kollect = await cached(`tenant-kollect:${kollectId}:${from}:${to}`, 10 * 60_000, () => kollectTenant({ query: kollectQuery(), clientId: kollectId, from, to }));
+          } catch (err) {
+            notes.push(`Kollect could not be read: ${String(err.message).slice(0, 160)}`);
+          }
+        }
+      }
+      res.json({
+        from, to,
+        tenant: { id: bucket.id, name: bucket.name, grossInr: bucket.grossInr, netInr: bucket.netInr, services: bucket.services },
+        // Voiz campaigns carry the cost Voiz gives directly, plus what the client was billed.
+        voizCampaigns: (bucket.campaigns || []).filter((c) => c.source === 'Voiz'),
+        sarvamCampaigns: (bucket.campaigns || []).filter((c) => c.source === 'Sarvam'),
+        kollect,
+        notes: [
+          ...notes,
+          // Missing or still-loading data makes the total too low: say so on the page, never hide it.
+          ...(burn.gaps || []),
+          ...(kollect ? ['The Kollect section is a per-campaign estimate of what each communication cost, from Kollect\'s own records. It overlaps the Sarvam, Vobiz and Interakt lines in the client total, so do not add the two.'] : []),
+        ],
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Cost to collect per DPD bucket. Collections come from Kollect, so only clients mapped in kollectClients have it.
+  app.get('/api/tenants/:id/cost-to-collect', async (req, res, next) => {
+    try {
+      const { from, to } = range(req, { today: today(), defaultDays: 30 });
+      const cfg = loadClientConfig();
+      const burn = await tenantBurn(from, to);
+      const bucket = (burn.buckets || []).find((b) => b.id === req.params.id && b.kind === 'client');
+      if (!bucket) return res.status(404).json({ error: 'Unknown client.' });
+      const no = (reason) => res.json({ from, to, available: false, reason });
+      const clientId = cfg.kollectClients?.[bucket.id];
+      if (!clientId) return no('this client\'s collections are not in Kollect.');
+      const kollect = kollectConfigured()
+        ? await cached(`ctc:${clientId}:${from}:${to}`, 10 * 60_000, () => readKollect({ query: kollectQuery(), clientId, from, to }))
+        : readCapture({ clientId, from, to });
+      if (!kollect) return no('the Kollect key is not set on this server, and no saved copy covers these dates.');
+      const result = costToCollect({ kollect, services: bucket.services, payoutPct: cfg.payoutPct?.[bucket.id], to });
+      const gaps = (burn.gaps || []).filter((g) => /^AWS|not fully loaded/.test(g));
+      res.json({
+        from, to, available: true, ...result,
+        notes: [...(kollect.asOf ? [`Collections are a saved copy of Kollect from ${kollect.asOf}, not live.`] : []), ...gaps, ...result.notes],
+      });
     } catch (err) {
       next(err);
     }

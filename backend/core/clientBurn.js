@@ -68,12 +68,13 @@ export function computeClientBurn({ config, usdInr = 88, sarvam = null, vobiz = 
   const target = (id) => (id && known(id) ? id : 'unassigned');
 
   // fixedInr = the part of grossInr that runs whether or not calls are made (servers, rentals); the rest is variable.
-  function add(id, service, { grossInr = 0, creditsInr = 0, minutes = 0, fixedInr = 0, basis, detail, resources }) {
+  function add(id, service, { grossInr = 0, creditsInr = 0, minutes = 0, fixedInr = 0, numberInr = 0, basis, detail, resources }) {
     const b = bucket(target(id));
     const key = service.id;
     const line = b.services.get(key) || { id: service.id, name: service.name, grossInr: 0, creditsInr: 0, minutes: 0, fixedInr: 0, basis, details: [], resources: [] };
     line.grossInr += grossInr;
     line.fixedInr += fixedInr;
+    if (numberInr) line.numberInr = (line.numberInr || 0) + numberInr; // Vobiz numbers: bought, swapped, rented
     line.creditsInr += creditsInr;
     line.minutes += minutes;
     if (detail) line.details.push(detail);
@@ -172,6 +173,7 @@ export function computeClientBurn({ config, usdInr = 88, sarvam = null, vobiz = 
         add(hit?.client || null, svc, {
           grossInr: ch.inr,
           fixedInr: ch.inr,
+          numberInr: ch.inr,
           basis: 'number charges go to the number\u2019s owner; calls measured per caller ID; channel rental, streaming and recordings pro rata',
           detail: `…${ch.last4}: ${TYPE_LABEL[ch.type] || ch.type} ₹${Math.round(ch.inr).toLocaleString('en-IN')}`,
         });

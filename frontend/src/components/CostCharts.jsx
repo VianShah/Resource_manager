@@ -48,7 +48,7 @@ function TimelineTooltip({ active, payload, chartView }) {
 
   if (chartView === 'monthly') {
     return (
-      <div className="rounded-xl border border-[var(--cp-border-strong)] bg-[#0b0d12] p-3 text-xs text-zinc-100 shadow-xl">
+      <div className="rounded-xl border border-[var(--cp-border-strong)] bg-[var(--cp-surface-2)] p-3 text-xs text-zinc-100 shadow-xl">
         <div className="mb-1.5 font-medium text-zinc-200">{row?.label}</div>
         <div className="flex items-center justify-between gap-4">
           <span className="text-zinc-400">{row?.isCurrentMonth ? 'MTD Spend:' : 'Total Spend:'}</span>
@@ -59,7 +59,7 @@ function TimelineTooltip({ active, payload, chartView }) {
         {row?.forecastTotal > 0 && (
           <div className="mt-0.5 flex items-center justify-between gap-4">
             <span className="text-zinc-400">EOM Forecast:</span>
-            <span className="font-mono font-semibold text-[#FF9900] tabular-nums">
+            <span className="font-mono font-semibold text-[#087A66] tabular-nums">
               {formatUsd(row.forecastTotal)}
             </span>
           </div>
@@ -70,7 +70,7 @@ function TimelineTooltip({ active, payload, chartView }) {
 
   if (chartView === 'by-product') {
     return (
-      <div className="rounded-xl border border-[var(--cp-border-strong)] bg-[#0b0d12] p-3 text-xs text-zinc-100 shadow-xl">
+      <div className="rounded-xl border border-[var(--cp-border-strong)] bg-[var(--cp-surface-2)] p-3 text-xs text-zinc-100 shadow-xl">
         <div className="mb-1.5 flex items-center justify-between gap-4 border-b border-[var(--cp-border)] pb-1">
           <span className="font-mono font-medium text-zinc-200">
             {row?.days ? `Week of ${row.label}` : row?.date}
@@ -98,7 +98,7 @@ function TimelineTooltip({ active, payload, chartView }) {
   }
 
   return (
-    <div className="rounded-xl border border-[var(--cp-border-strong)] bg-[#0b0d12] p-3 text-xs text-zinc-100 shadow-xl">
+    <div className="rounded-xl border border-[var(--cp-border-strong)] bg-[var(--cp-surface-2)] p-3 text-xs text-zinc-100 shadow-xl">
       <div className="mb-1.5 flex items-center justify-between gap-4 border-b border-[var(--cp-border)] pb-1">
         <span className="font-mono font-medium text-zinc-200">
           {row?.isWeekly ? `Week of ${row.label}` : row?.date}
@@ -120,7 +120,7 @@ function TimelineTooltip({ active, payload, chartView }) {
       {row?.forecastDaily !== null && row?.forecastDaily !== undefined && (
         <div className="mt-0.5 flex items-center justify-between gap-4">
           <span className="text-zinc-400">{row?.isWeekly ? 'Weekly Forecast:' : 'Projected:'}</span>
-          <span className="font-mono font-semibold text-[#FF9900] tabular-nums">
+          <span className="font-mono font-semibold text-[#087A66] tabular-nums">
             {formatUsd(row.forecastDaily)}
           </span>
         </div>
@@ -365,7 +365,7 @@ export default function CostCharts({
                       type="button"
                       onClick={() => setRangeWindow(rng.id)}
                       className={`rounded-md px-2 py-1 font-mono transition ${rangeWindow === rng.id
-                          ? 'bg-zinc-800 text-[#FF9900]'
+                          ? 'bg-zinc-800 text-[#087A66]'
                           : 'text-zinc-400 hover:text-zinc-200'
                         }`}
                     >
@@ -394,22 +394,22 @@ export default function CostCharts({
               monthlyHistoryData.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={monthlyHistoryData} margin={{ top: 8, right: 12, left: -8, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#27272A" vertical={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
                     <XAxis
                       dataKey="label"
-                      tick={{ fill: '#a1a1aa', fontSize: 11 }}
-                      axisLine={{ stroke: '#27272A' }}
+                      tick={{ fill: '#71717a', fontSize: 11 }}
+                      axisLine={{ stroke: '#e4e4e7' }}
                       tickLine={false}
                     />
                     <YAxis
-                      tick={{ fill: '#a1a1aa', fontSize: 11 }}
+                      tick={{ fill: '#71717a', fontSize: 11 }}
                       axisLine={false}
                       tickLine={false}
                       tickFormatter={(v) => `$${v}`}
                     />
-                    <Tooltip content={<TimelineTooltip chartView="monthly" />} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
-                    <Bar dataKey="total" name="Actual Spend" fill="#E4E4E7" radius={[4, 4, 0, 0]} maxBarSize={48} />
-                    <Bar dataKey="forecastTotal" name="EOM Forecast" fill="#FF9900" radius={[4, 4, 0, 0]} maxBarSize={48} />
+                    <Tooltip content={<TimelineTooltip chartView="monthly" />} cursor={{ fill: 'rgba(0,0,0,0.04)' }} />
+                    <Bar dataKey="total" name="Actual Spend" fill="#022440" radius={[4, 4, 0, 0]} maxBarSize={48} />
+                    <Bar dataKey="forecastTotal" name="EOM Forecast" fill="#0B9E84" radius={[4, 4, 0, 0]} maxBarSize={48} />
                   </BarChart>
                 </ResponsiveContainer>
               ) : (
@@ -421,17 +421,17 @@ export default function CostCharts({
               productTimelineData.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={productTimelineData} margin={{ top: 8, right: 12, left: -8, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#27272A" vertical={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
                     <XAxis
                       dataKey="label"
-                      tick={{ fill: '#a1a1aa', fontSize: 11 }}
-                      axisLine={{ stroke: '#27272A' }}
+                      tick={{ fill: '#71717a', fontSize: 11 }}
+                      axisLine={{ stroke: '#e4e4e7' }}
                       tickLine={false}
                       interval={isWeeklyMode ? 0 : 'preserveStartEnd'}
                       minTickGap={16}
                     />
                     <YAxis
-                      tick={{ fill: '#a1a1aa', fontSize: 11 }}
+                      tick={{ fill: '#71717a', fontSize: 11 }}
                       axisLine={false}
                       tickLine={false}
                       tickFormatter={(v) => `$${v}`}
@@ -458,17 +458,17 @@ export default function CostCharts({
             ) : timelineData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={timelineData} margin={{ top: 14, right: 12, left: -8, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#27272A" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
                   <XAxis
                     dataKey="label"
-                    tick={{ fill: '#a1a1aa', fontSize: 11 }}
-                    axisLine={{ stroke: '#27272A' }}
+                    tick={{ fill: '#71717a', fontSize: 11 }}
+                    axisLine={{ stroke: '#e4e4e7' }}
                     tickLine={false}
                     interval={isWeeklyMode ? 0 : 'preserveStartEnd'}
                     minTickGap={16}
                   />
                   <YAxis
-                    tick={{ fill: '#a1a1aa', fontSize: 11 }}
+                    tick={{ fill: '#71717a', fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                     tickFormatter={(v) => `$${v}`}
@@ -486,7 +486,7 @@ export default function CostCharts({
                     type="monotone"
                     dataKey="forecastRange"
                     stroke="none"
-                    fill="#FF9900"
+                    fill="#0B9E84"
                     fillOpacity={0.1}
                     connectNulls
                   />
@@ -494,19 +494,19 @@ export default function CostCharts({
                     type="monotone"
                     dataKey="actualDaily"
                     name="Actual"
-                    stroke="#F4F4F5"
+                    stroke="#022440"
                     strokeWidth={2}
-                    dot={isWeeklyMode ? { r: 2.5, fill: '#F4F4F5', strokeWidth: 0 } : false}
+                    dot={isWeeklyMode ? { r: 2.5, fill: '#022440', strokeWidth: 0 } : false}
                     connectNulls={false}
                   />
                   <Line
                     type="monotone"
                     dataKey="forecastDaily"
                     name="Forecast"
-                    stroke="#FF9900"
+                    stroke="#0B9E84"
                     strokeWidth={2}
                     strokeDasharray="5 4"
-                    dot={isWeeklyMode ? { r: 2.5, fill: '#FF9900', strokeWidth: 0 } : false}
+                    dot={isWeeklyMode ? { r: 2.5, fill: '#0B9E84', strokeWidth: 0 } : false}
                     connectNulls
                   />
                 </ComposedChart>
@@ -555,7 +555,7 @@ export default function CostCharts({
                 <button
                   type="button"
                   onClick={() => onSelectServiceFilter('all')}
-                  className="text-xs font-medium text-[#FF9900] hover:underline"
+                  className="text-xs font-medium text-[#087A66] hover:underline"
                 >
                   Reset
                 </button>
@@ -584,7 +584,7 @@ export default function CostCharts({
                         onSelectServiceFilter(isSelected ? 'all' : pluginId);
                       }}
                       className={`w-full rounded-lg border px-3 py-2 text-left transition ${isSelected
-                          ? 'border-[#FF9900] bg-zinc-900'
+                          ? 'border-[#0B9E84] bg-zinc-900'
                           : 'cp-subcard hover:border-zinc-600'
                         } ${!pluginId ? 'cursor-default' : 'cursor-pointer'}`}
                     >
@@ -605,7 +605,7 @@ export default function CostCharts({
                       <div className="mt-1.5 flex items-center gap-2">
                         <div className="h-1 flex-1 overflow-hidden rounded-full bg-zinc-800">
                           <div
-                            className={`h-full rounded-full ${isSelected ? 'bg-[#FF9900]' : 'bg-zinc-400'}`}
+                            className={`h-full rounded-full ${isSelected ? 'bg-[#18181b]' : 'bg-zinc-400'}`}
                             style={{ width: `${Math.min(100, Math.max(2, item.sharePercent))}%` }}
                           />
                         </div>
@@ -672,7 +672,7 @@ export default function CostCharts({
                 onClick={() =>
                   onSelectServiceFilter(activeServiceFilter === row.serviceId ? 'all' : row.serviceId)
                 }
-                className={`cp-subcard rounded-xl p-3 text-left transition hover:border-zinc-500 ${activeServiceFilter === row.serviceId ? 'border-[#FF9900]' : ''
+                className={`cp-subcard rounded-xl p-3 text-left transition hover:border-zinc-500 ${activeServiceFilter === row.serviceId ? 'border-[#0B9E84]' : ''
                   }`}
               >
                 <div className="flex items-center justify-between text-xs">

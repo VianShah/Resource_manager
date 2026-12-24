@@ -47,7 +47,7 @@ function renderInlineSegments(line) {
       return (
         <code
           key={idx}
-          className="rounded border border-zinc-700/80 bg-[#09090B] px-1.5 py-0.5 font-mono text-[11px] text-[#FF9900]"
+          className="rounded border border-zinc-700/80 bg-[var(--cp-surface-2)] px-1.5 py-0.5 font-mono text-[11px] text-[#087A66]"
         >
           {part.slice(1, -1)}
         </code>
@@ -55,7 +55,7 @@ function renderInlineSegments(line) {
     }
     if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
       return (
-        <strong key={idx} className="font-semibold text-white">
+        <strong key={idx} className="font-semibold text-zinc-50">
           {part.slice(2, -2)}
         </strong>
       );
@@ -74,7 +74,7 @@ function FormattedAnswer({ text }) {
           return (
             <pre
               key={bIdx}
-              className="overflow-x-auto rounded-lg border border-zinc-800 bg-[#050507] p-2.5 font-mono text-[11px] text-emerald-300"
+              className="overflow-x-auto rounded-lg border border-zinc-800 bg-[var(--cp-surface-2)] p-2.5 font-mono text-[11px] text-emerald-300"
             >
               <code>{inner.trim()}</code>
             </pre>
@@ -90,7 +90,7 @@ function FormattedAnswer({ text }) {
                 if (!trimmed) return <div key={lIdx} className="h-1" />;
                 if (/^#{1,4}\s+/.test(trimmed)) {
                   return (
-                    <div key={lIdx} className="pt-1 text-xs font-bold text-[#FF9900]">
+                    <div key={lIdx} className="pt-1 text-xs font-bold text-[#087A66]">
                       {renderInlineSegments(trimmed.replace(/^#{1,4}\s+/, ''))}
                     </div>
                   );
@@ -98,7 +98,7 @@ function FormattedAnswer({ text }) {
                 if (/^([-*]|\d+\.)\s+/.test(trimmed)) {
                   return (
                     <div key={lIdx} className="flex items-start gap-2 pl-1">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FF9900]" />
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#18181b]" />
                       <span>{renderInlineSegments(trimmed.replace(/^([-*]|\d+\.)\s+/, ''))}</span>
                     </div>
                   );
@@ -267,7 +267,7 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
       <div className="cp-card rounded-xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-[#FF9900]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-[#087A66]">
               <GraduationCap className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
@@ -322,13 +322,13 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
         {/* Search & Category Controls */}
         <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#FF9900]" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#087A66]" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search AWS services, Cost Explorer, EC2 - Other, Graviton, IAM SSO, Bedrock, CLI..."
-              className="cp-subcard w-full rounded-xl py-2.5 pl-10 pr-9 text-xs text-zinc-100 placeholder-zinc-500 outline-none transition focus:border-[#FF9900]"
+              className="cp-subcard w-full rounded-xl py-2.5 pl-10 pr-9 text-xs text-zinc-100 placeholder-zinc-500 outline-none transition focus:border-[#0B9E84]"
             />
             {searchQuery && (
               <button
@@ -352,7 +352,7 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
                   onClick={() => setSelectedCategory(cat)}
                   className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
                     active
-                      ? 'border-[#FF9900] bg-[#FF9900]/15 text-[#FF9900]'
+                      ? 'border-[#0B9E84] bg-[#0B9E84]/15 text-[#087A66]'
                       : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
                   }`}
                 >
@@ -370,8 +370,8 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
         <div className="cp-card flex flex-col rounded-2xl p-4 lg:col-span-5">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-[#FF9900]" />
-              <h3 className="text-sm font-semibold text-white">AWS Reference &amp; Search Library</h3>
+              <BookOpen className="h-4 w-4 text-[#087A66]" />
+              <h3 className="text-sm font-semibold text-zinc-50">AWS Reference &amp; Search Library</h3>
             </div>
             <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
               {loadingTopics ? 'Searching...' : `${topics.length} guides`}
@@ -395,7 +395,7 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
                         );
                       }
                     }}
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#FF9900] px-3 py-1.5 text-xs font-bold text-[#252F3E] transition hover:bg-[#ffad33]"
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#18181b] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#3f3f46]"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
                     <span>Ask AWS Chatbot about &ldquo;{searchQuery.trim()}&rdquo;</span>
@@ -409,7 +409,7 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
                   <div
                     key={topic.id}
                     className={`cp-subcard rounded-xl p-3.5 transition ${
-                      isExpanded ? 'border-[#FF9900]/50 bg-[#18181B]' : 'hover:border-zinc-700'
+                      isExpanded ? 'border-[#0B9E84]/50 bg-[var(--cp-surface-2)]' : 'hover:border-zinc-700'
                     }`}
                   >
                     <button
@@ -419,7 +419,7 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
                     >
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded bg-[#252F3E] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#FF9900]">
+                          <span className="rounded bg-[#0B9E84]/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#087A66]">
                             {topic.serviceTag}
                           </span>
                           <span className="text-[10px] text-zinc-500">{topic.category}</span>
@@ -427,7 +427,7 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
                         <div className="text-xs font-semibold text-zinc-100">{topic.title}</div>
                       </div>
                       {isExpanded ? (
-                        <ChevronDown className="mt-1 h-4 w-4 shrink-0 text-[#FF9900]" />
+                        <ChevronDown className="mt-1 h-4 w-4 shrink-0 text-[#087A66]" />
                       ) : (
                         <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-zinc-500" />
                       )}
@@ -445,7 +445,7 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
                           </div>
                           {topic.keyConcepts.map((concept, idx) => (
                             <div key={idx} className="flex items-start gap-2 text-zinc-300">
-                              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FF9900]" />
+                              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#18181b]" />
                               <span>{concept}</span>
                             </div>
                           ))}
@@ -457,9 +457,9 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
                         </div>
 
                         {topic.cliOrCodeExample && (
-                          <div className="rounded-lg border border-zinc-800 bg-[#09090B] p-2.5">
+                          <div className="rounded-lg border border-zinc-800 bg-[var(--cp-surface-2)] p-2.5">
                             <div className="mb-1 flex items-center gap-1.5 font-mono text-[10px] text-zinc-500">
-                              <Terminal className="h-3 w-3 text-[#FF9900]" />
+                              <Terminal className="h-3 w-3 text-[#087A66]" />
                               <span>AWS CLI Example</span>
                             </div>
                             <code className="block break-all font-mono text-[10px] text-cyan-300">
@@ -487,7 +487,7 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
                                   if (llmStatus.enabled) handleAskDoubt(doubt);
                                   else setPrompt(doubt);
                                 }}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[#FF9900]/40 bg-[#FF9900]/10 px-2.5 py-1 text-[11px] font-semibold text-[#FF9900] transition hover:bg-[#FF9900]/20"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#0B9E84]/40 bg-[#0B9E84]/10 px-2.5 py-1 text-[11px] font-semibold text-[#087A66] transition hover:bg-[#0B9E84]/20"
                               >
                                 <Sparkles className="h-3 w-3" />
                                 <span>{llmStatus.enabled ? 'Ask LLM Tutor' : 'Load Question'}</span>
@@ -508,13 +508,13 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
         <div className="cp-card flex flex-col rounded-2xl p-5 lg:col-span-7 min-h-[600px] max-h-[720px]">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#FF9900]/40 bg-[#252F3E] text-[#FF9900]">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#0B9E84]/40 bg-[#0B9E84]/10 text-[#087A66]">
                 <Bot className="h-5 w-5" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-semibold text-white">AWS-Only LLM Doubts Chatbot</h3>
-                  <span className="rounded bg-[#FF9900]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#FF9900]">
+                  <h3 className="text-sm font-semibold text-zinc-50">AWS-Only LLM Doubts Chatbot</h3>
+                  <span className="rounded bg-[#0B9E84]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#087A66]">
                     AWS ONLY
                   </span>
                 </div>
@@ -551,21 +551,21 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
                     <p className="text-xs leading-relaxed text-zinc-300">
                       By design, the <strong>CloudPulse AWS Learning Center Chatbot</strong> answers doubts{' '}
                       <strong>only through a live LLM</strong> when an API key is configured in your environment{' '}
-                      (<code className="font-mono text-[#FF9900]">OPENAI_API_KEY</code>,{' '}
-                      <code className="font-mono text-[#FF9900]">ANTHROPIC_API_KEY</code>,{' '}
-                      <code className="font-mono text-[#FF9900]">GEMINI_API_KEY</code>, or{' '}
-                      <code className="font-mono text-[#FF9900]">LLM_API_KEY</code>). Built-in Knowledge Library search on the left works offline right now.
+                      (<code className="font-mono text-[#087A66]">OPENAI_API_KEY</code>,{' '}
+                      <code className="font-mono text-[#087A66]">ANTHROPIC_API_KEY</code>,{' '}
+                      <code className="font-mono text-[#087A66]">GEMINI_API_KEY</code>, or{' '}
+                      <code className="font-mono text-[#087A66]">LLM_API_KEY</code>). Built-in Knowledge Library search on the left works offline right now.
                     </p>
                   </div>
                 </div>
 
-                <div className="mt-4 rounded-xl border border-zinc-800 bg-[#09090B] p-3">
+                <div className="mt-4 rounded-xl border border-zinc-800 bg-[var(--cp-surface-2)] p-3">
                   <div className="mb-2 flex items-center justify-between text-[11px] text-zinc-400">
                     <span className="font-mono">Root .env Configuration</span>
                     <button
                       type="button"
                       onClick={handleCopySnippet}
-                      className="inline-flex items-center gap-1 rounded-md border border-zinc-700 px-2 py-0.5 text-[10px] text-zinc-200 hover:border-[#FF9900]/50"
+                      className="inline-flex items-center gap-1 rounded-md border border-zinc-700 px-2 py-0.5 text-[10px] text-zinc-200 hover:border-[#0B9E84]/50"
                     >
                       {copiedSnippet ? (
                         <>
@@ -594,7 +594,7 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
                     type="button"
                     onClick={handleRecheckEnv}
                     disabled={checkingEnv}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF9900] px-3 py-1.5 text-xs font-bold text-[#252F3E] transition hover:bg-[#ffad33] disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#18181b] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#3f3f46] disabled:opacity-50"
                   >
                     <RefreshCw className={`h-3.5 w-3.5 ${checkingEnv ? 'animate-spin' : ''}`} />
                     <span>{checkingEnv ? 'Checking .env...' : 'Re-check .env Key'}</span>
@@ -628,7 +628,7 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
                     type="button"
                     disabled={asking}
                     onClick={() => handleAskDoubt(chip)}
-                    className="cp-subcard rounded-lg px-2.5 py-1 text-[11px] text-zinc-300 transition hover:border-[#FF9900]/50 hover:text-[#FF9900] disabled:opacity-50"
+                    className="cp-subcard rounded-lg px-2.5 py-1 text-[11px] text-zinc-300 transition hover:border-[#0B9E84]/50 hover:text-[#087A66] disabled:opacity-50"
                   >
                     {chip}
                   </button>
@@ -638,14 +638,14 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
               <div className="cp-subcard mb-3 flex-1 space-y-3 overflow-y-auto rounded-xl p-3.5">
                 {messages.length === 0 ? (
                   <div className="flex h-full min-h-[240px] flex-col items-center justify-center text-center text-zinc-500">
-                    <div className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl border border-[#FF9900]/30 bg-[#252F3E] text-[#FF9900]">
+                    <div className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl border border-[#0B9E84]/30 bg-[#0B9E84]/10 text-[#087A66]">
                       <GraduationCap className="h-5 w-5" />
                     </div>
                     <p className="text-xs font-medium text-zinc-300">
                       Ask any AWS doubt — Services, Architecture, IAM, CLI, or FinOps Billing
                     </p>
                     <p className="mt-1 max-w-md text-[11px] text-zinc-500">
-                      Strict AWS-only tutor running on <span className="font-mono text-[#FF9900]">{llmStatus.provider}</span> ({llmStatus.model}).
+                      Strict AWS-only tutor running on <span className="font-mono text-[#087A66]">{llmStatus.provider}</span> ({llmStatus.model}).
                     </p>
                   </div>
                 ) : (
@@ -654,12 +654,12 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
                       key={idx}
                       className={`rounded-xl px-3.5 py-2.5 ${
                         m.role === 'user'
-                          ? 'ml-10 border border-[#FF9900]/30 bg-[#FF9900]/10 text-xs text-zinc-100'
+                          ? 'ml-10 border border-[#0B9E84]/30 bg-[#0B9E84]/10 text-xs text-zinc-100'
                           : m.refused
                             ? 'mr-6 border border-amber-500/35 bg-amber-500/10'
                             : m.isError
                               ? 'mr-6 border border-rose-500/35 bg-rose-500/10 text-xs text-rose-300'
-                              : 'mr-6 border border-zinc-800 bg-[#09090B]/95'
+                              : 'mr-6 border border-zinc-800 bg-[var(--cp-surface-2)]'
                       }`}
                     >
                       {m.refused && (
@@ -687,7 +687,7 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
                                     key={id}
                                     type="button"
                                     onClick={() => setExpandedTopicId(id)}
-                                    className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-[#FF9900] hover:border-[#FF9900]/50"
+                                    className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-[#087A66] hover:border-[#0B9E84]/50"
                                   >
                                     Guide: {topicsById[id].serviceTag}
                                   </button>
@@ -700,8 +700,8 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
                   ))
                 )}
                 {asking && (
-                  <div className="mr-6 flex items-center gap-2 rounded-xl border border-zinc-800 bg-[#09090B]/90 px-3.5 py-2.5 text-xs text-zinc-400">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FF9900]" />
+                  <div className="mr-6 flex items-center gap-2 rounded-xl border border-zinc-800 bg-[var(--cp-surface-2)] px-3.5 py-2.5 text-xs text-zinc-400">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#087A66]" />
                     <span>Consulting AWS Tutor ({llmStatus.provider}:{llmStatus.model})...</span>
                   </div>
                 )}
@@ -733,12 +733,12 @@ export default function AwsLearningCenter({ initialStatus = null, onStatusChange
                   ? 'Ask an AWS doubt (e.g., How do VPC endpoints cut NAT Gateway bills?)...'
                   : 'Add OPENAI_API_KEY, ANTHROPIC_API_KEY, or GEMINI_API_KEY in .env to unlock chatbot...'
               }
-              className="cp-subcard flex-1 rounded-xl px-3.5 py-2.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-[#FF9900] disabled:cursor-not-allowed disabled:opacity-60"
+              className="cp-subcard flex-1 rounded-xl px-3.5 py-2.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-[#0B9E84] disabled:cursor-not-allowed disabled:opacity-60"
             />
             <button
               type="submit"
               disabled={!llmStatus.enabled || asking || !prompt.trim()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF9900] px-4 py-2.5 text-xs font-bold text-[#252F3E] transition hover:bg-[#ffad33] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#18181b] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#3f3f46] disabled:cursor-not-allowed disabled:opacity-40"
             >
               {asking ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

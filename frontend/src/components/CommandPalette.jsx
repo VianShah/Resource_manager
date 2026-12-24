@@ -134,18 +134,18 @@ export default function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/75 px-4 pt-20 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 px-4 pt-20 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Command Palette"
-        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-zinc-800 bg-[#111114] text-zinc-100 shadow-2xl"
+        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-zinc-800 bg-[var(--cp-surface)] text-zinc-100 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-zinc-800 px-4 py-3">
-          <Search className="h-4 w-4 text-[#FF9900]" />
+          <Search className="h-4 w-4 text-[#087A66]" />
           <input
             ref={inputRef}
             type="text"
@@ -157,7 +157,7 @@ export default function CommandPalette({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+            className="rounded-md p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-50"
           >
             <X className="h-4 w-4" />
           </button>
@@ -183,7 +183,7 @@ export default function CommandPalette({
                       className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left transition hover:bg-zinc-800/80"
                     >
                       <div className="flex items-center gap-2.5">
-                        <Icon className="h-4 w-4 text-[#FF9900]" />
+                        <Icon className="h-4 w-4 text-[#087A66]" />
                         <div>
                           <div className="font-medium text-zinc-100">{cmd.label}</div>
                           <div className="text-[11px] text-zinc-500">{cmd.hint}</div>
@@ -219,7 +219,7 @@ export default function CommandPalette({
                           onSelectProduct(prod.id);
                           onClose();
                         }}
-                        className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] text-zinc-300 transition hover:border-[#FF9900]/50 hover:text-[#FF9900]"
+                        className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] text-zinc-300 transition hover:border-[#0B9E84]/50 hover:text-[#087A66]"
                       >
                         {prod.label}
                       </button>
@@ -241,7 +241,7 @@ export default function CommandPalette({
                         onFilterService(svc);
                         onClose();
                       }}
-                      className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] uppercase text-zinc-300 transition hover:border-[#FF9900]/50 hover:text-[#FF9900]"
+                      className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] uppercase text-zinc-300 transition hover:border-[#0B9E84]/50 hover:text-[#087A66]"
                     >
                       {svc === 'all' ? 'All Services' : svc}
                     </button>
@@ -284,7 +284,7 @@ export default function CommandPalette({
                         <span className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
                           {res.region}
                         </span>
-                        <span className="font-mono text-[11px] text-[#FF9900] tabular-nums">
+                        <span className="font-mono text-[11px] text-[#087A66] tabular-nums">
                           ${Number(res.estimatedMonthlyUsd || 0).toFixed(2)}/mo
                         </span>
                       </div>

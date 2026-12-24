@@ -90,7 +90,7 @@ function HourlyChart({ hourly }) {
               className="flex-1 rounded-t-sm transition-opacity hover:opacity-80"
               style={{
                 height: `${Math.max(h.attempts ? 6 : 2, (h.attempts / max) * 100)}%`,
-                background: h.attempts === 0 ? '#222633' : outside ? '#D95F4B' : '#0B9E84',
+                background: h.attempts === 0 ? '#e4e4e7' : outside ? '#D95F4B' : '#0B9E84',
               }}
             />
           );
@@ -121,7 +121,7 @@ function SpendTimeline({ vendor }) {
           ['Last 7 days', p.last7Inr],
           ['This month', p.monthInr],
         ].map(([label, v]) => (
-          <div key={label} className="min-w-0 rounded-lg border border-[var(--cp-border)] bg-[#0b0d12] px-3 py-2">
+          <div key={label} className="min-w-0 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-3 py-2">
             <div className="truncate text-[10px] font-medium uppercase tracking-wide text-zinc-500">{label}</div>
             <div className="mt-0.5 font-mono text-base font-bold text-zinc-100 tabular-nums">{inr(v)}</div>
           </div>
@@ -137,7 +137,7 @@ function SpendTimeline({ vendor }) {
             <div
               role="group"
               aria-label={`${vendor.name} timeline grouping`}
-              className="flex gap-0.5 rounded-lg border border-[var(--cp-border)] bg-[#0b0d12] p-0.5"
+              className="flex gap-0.5 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] p-0.5"
             >
               {[['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly']].map(([id, label]) => (
                 <button
@@ -285,7 +285,7 @@ function VendorDetail({ vendor, defaultOpen = false }) {
                   </thead>
                   <tbody className="divide-y divide-[var(--cp-border)]/70 font-mono text-zinc-200">
                     {data.days.map((row) => (
-                      <tr key={row.date} className={row.isToday ? 'bg-white/[0.02] text-white' : ''} data-testid={`detail-row-${row.date}`}>
+                      <tr key={row.date} className={row.isToday ? 'bg-black/[0.03] text-zinc-50' : ''} data-testid={`detail-row-${row.date}`}>
                         <td className="py-2 pr-3 font-sans">
                           {row.isToday ? 'Today' : `${weekday(row.date)} ${dayLabel(row.date)}`}
                           {row.isToday && <span className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">so far</span>}
@@ -404,13 +404,13 @@ function SpendByRange({ vendorById, costs, usdInr, awsError }) {
             From
             <input type="date" min={earliest} max={to} value={from} data-testid="range-from"
               onChange={(e) => { if (e.target.value) { setFrom(e.target.value); setPreset('custom'); } }}
-              className="rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-2 py-1 text-xs text-zinc-100 [color-scheme:dark]" />
+              className="rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-2 py-1 text-xs text-zinc-100 [color-scheme:light]" />
           </label>
           <label className="inline-flex items-center gap-1 text-[11px] text-zinc-400">
             To
             <input type="date" min={from} max={today} value={to} data-testid="range-to"
               onChange={(e) => { if (e.target.value) { setTo(e.target.value); setPreset('custom'); } }}
-              className="rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-2 py-1 text-xs text-zinc-100 [color-scheme:dark]" />
+              className="rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-2 py-1 text-xs text-zinc-100 [color-scheme:light]" />
           </label>
         </div>
       </div>
@@ -426,7 +426,7 @@ function SpendByRange({ vendorById, costs, usdInr, awsError }) {
           </thead>
           <tbody className="divide-y divide-[var(--cp-border)]/70 font-mono text-zinc-200">
             {rows.map((r) => (
-              <tr key={r.id} data-testid={`range-row-${r.id}`} className="hover:bg-white/[0.02]">
+              <tr key={r.id} data-testid={`range-row-${r.id}`} className="hover:bg-black/[0.03]">
                 <td className="py-2 pr-3 font-sans">
                   <span className="font-medium text-zinc-100">{r.name}</span>
                   <span className="ml-2 text-[11px] text-zinc-500">{r.basis}</span>
@@ -441,7 +441,7 @@ function SpendByRange({ vendorById, costs, usdInr, awsError }) {
             ))}
             <tr className="border-t-2 border-[var(--cp-border-strong)] font-semibold text-zinc-50" data-testid="range-total">
               <td className="py-2.5 pr-3 font-sans">Total</td>
-              <td className="py-2.5 pr-3 text-right text-[#FF9900] tabular-nums">{counted.length ? inr(total) : '—'}</td>
+              <td className="py-2.5 pr-3 text-right text-[#087A66] tabular-nums">{counted.length ? inr(total) : '—'}</td>
               <td />
             </tr>
           </tbody>
@@ -499,7 +499,7 @@ function PeriodSummary({ rows, totals }) {
             </thead>
             <tbody className="divide-y divide-[var(--cp-border)]/70 font-mono text-zinc-200">
               {rows.map((r) => (
-                <tr key={r.name} className="hover:bg-white/[0.02]" data-testid={`period-row-${r.id}`}>
+                <tr key={r.name} className="hover:bg-black/[0.03]" data-testid={`period-row-${r.id}`}>
                   <td className="py-2 pr-3 font-sans">
                     <span className="font-medium text-zinc-100">{r.name}</span>
                     {r.basis && <span className="ml-2 text-[11px] text-zinc-500">{r.basis}</span>}
@@ -513,7 +513,7 @@ function PeriodSummary({ rows, totals }) {
                 <td className="py-2.5 pr-3 font-sans">Total</td>
                 <td className="py-2.5 pr-3 text-right tabular-nums">{cell(totals.todayInr)}</td>
                 <td className="py-2.5 pr-3 text-right tabular-nums">{cell(totals.last7Inr)}</td>
-                <td className="py-2.5 text-right text-[#FF9900] tabular-nums">{cell(totals.monthInr)}</td>
+                <td className="py-2.5 text-right text-[#087A66] tabular-nums">{cell(totals.monthInr)}</td>
               </tr>
             </tbody>
           </table>
@@ -547,13 +547,13 @@ function VendorCard({ vendor, selected, onSelect }) {
       aria-expanded={selected}
       data-testid={`vendor-${vendor.id}`}
       className={`cp-card-interactive group flex h-full cursor-pointer flex-col justify-between gap-4 rounded-2xl p-5 text-left ${
-        selected ? 'border-[#FF9900] bg-[#151821]' : ''
+        selected ? 'border-[#0B9E84] bg-[var(--cp-surface-2)]' : ''
       }`}
     >
       {/* Top: Identity & Status */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="truncate font-display text-base font-semibold text-zinc-50 transition-colors group-hover:text-[#FF9900]">
+          <div className="truncate font-display text-base font-semibold text-zinc-50 transition-colors group-hover:text-[#087A66]">
             {vendor.name}
           </div>
           <div className="mt-0.5 text-xs text-zinc-400">{vendor.category}</div>
@@ -578,7 +578,7 @@ function VendorCard({ vendor, selected, onSelect }) {
           role="group"
           aria-label={`${vendor.name} period`}
           onClick={(e) => e.stopPropagation()}
-          className="flex w-fit gap-0.5 rounded-lg border border-[var(--cp-border)] bg-[#08090c] p-0.5"
+          className="flex w-fit gap-0.5 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] p-0.5"
           data-testid={`toggle-${vendor.id}`}
         >
           {vendor.toggle.options.map((o) => (
@@ -624,12 +624,12 @@ function VendorCard({ vendor, selected, onSelect }) {
             <span className="line-clamp-2">{vendor.error}</span>
           </div>
         ) : vendor.status === 'not_configured' || vendor.status === 'no_snapshot' ? (
-          <div className="flex items-start gap-2 rounded-xl border border-[var(--cp-border)] bg-[#0b0d12] px-3 py-2 text-[11px] text-zinc-400">
+          <div className="flex items-start gap-2 rounded-xl border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-3 py-2 text-[11px] text-zinc-400">
             <CircleDashed className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500" />
             <span className="line-clamp-2">{vendor.setup}</span>
           </div>
         ) : p ? (
-          <div className="grid grid-cols-3 gap-2 rounded-xl border border-[var(--cp-border)] bg-[#0b0d12] px-3 py-2">
+          <div className="grid grid-cols-3 gap-2 rounded-xl border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-3 py-2">
             {[
               ['Today', p.todayInr],
               ['Last 7d', p.last7Inr],
@@ -644,7 +644,7 @@ function VendorCard({ vendor, selected, onSelect }) {
             ))}
           </div>
         ) : previewUsage.length > 0 ? (
-          <dl className="grid grid-cols-2 gap-2 rounded-xl border border-[var(--cp-border)] bg-[#0b0d12] px-3 py-2">
+          <dl className="grid grid-cols-2 gap-2 rounded-xl border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-3 py-2">
             {previewUsage.map((u) => (
               <div key={u.label} className="min-w-0">
                 <dt className="truncate text-[10px] uppercase tracking-wide text-zinc-500">{u.label}</dt>
@@ -656,7 +656,7 @@ function VendorCard({ vendor, selected, onSelect }) {
             ))}
           </dl>
         ) : vendor.balance ? (
-          <div className="rounded-xl border border-[var(--cp-border)] bg-[#0b0d12] px-3 py-2 text-xs text-zinc-300">
+          <div className="rounded-xl border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-3 py-2 text-xs text-zinc-300">
             <span className="text-zinc-400">{vendor.balance.label}: </span>
             <span className="font-mono font-semibold text-zinc-100 tabular-nums">{inr(vendor.balance.amountInr)}</span>
           </div>
@@ -672,7 +672,7 @@ function VendorCard({ vendor, selected, onSelect }) {
               ? `${caveats.length} caveat${caveats.length > 1 ? 's' : ''}`
               : vendor.freshness || 'Tap to inspect'}
         </span>
-        <span className="inline-flex shrink-0 items-center gap-1 font-medium text-zinc-300 transition-colors group-hover:text-[#FF9900]">
+        <span className="inline-flex shrink-0 items-center gap-1 font-medium text-zinc-300 transition-colors group-hover:text-[#087A66]">
           <span>Inspect</span>
           <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
         </span>
@@ -702,7 +702,7 @@ function VendorInspectorDrawer({ vendor, allVendors, onSelectVendor, onClose }) 
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-black/75 backdrop-blur-sm"
+      className="fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-sm"
       onClick={onClose}
     >
       <aside
@@ -754,7 +754,7 @@ function VendorInspectorDrawer({ vendor, allVendors, onSelectVendor, onClose }) 
                     onClick={() => onSelectVendor(item.id)}
                     className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
                       active
-                        ? 'border-[#FF9900] bg-[#FF9900]/15 text-[#FF9900]'
+                        ? 'border-[#0B9E84] bg-[#0B9E84]/15 text-[#087A66]'
                         : 'border-[var(--cp-border)] bg-[var(--cp-surface-2)] text-zinc-400 hover:text-zinc-100'
                     }`}
                   >
@@ -789,7 +789,7 @@ function VendorInspectorDrawer({ vendor, allVendors, onSelectVendor, onClose }) 
                 <div
                   role="group"
                   aria-label={`${vendor.name} period`}
-                  className="flex gap-0.5 rounded-lg border border-[var(--cp-border)] bg-[#0b0d12] p-0.5"
+                  className="flex gap-0.5 rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] p-0.5"
                 >
                   {vendor.toggle.options.map((o) => (
                     <button
@@ -808,7 +808,7 @@ function VendorInspectorDrawer({ vendor, allVendors, onSelectVendor, onClose }) 
               )}
 
               {vendor.balance && (
-                <div className="rounded-lg border border-[var(--cp-border)] bg-[#0b0d12] px-3 py-2 text-xs text-zinc-300">
+                <div className="rounded-lg border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-3 py-2 text-xs text-zinc-300">
                   <span className="text-zinc-400">{vendor.balance.label}: </span>
                   <span className="font-mono font-semibold text-zinc-100 tabular-nums">
                     {inr(vendor.balance.amountInr)}
@@ -824,7 +824,7 @@ function VendorInspectorDrawer({ vendor, allVendors, onSelectVendor, onClose }) 
           </div>
 
           {(vendor.status === 'not_configured' || vendor.status === 'no_snapshot') && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-[var(--cp-border)] bg-[#0b0d12] px-4 py-3 text-xs leading-relaxed text-zinc-300">
+            <div className="flex items-start gap-2.5 rounded-xl border border-[var(--cp-border)] bg-[var(--cp-surface-2)] px-4 py-3 text-xs leading-relaxed text-zinc-300">
               <CircleDashed className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
               <span>{vendor.setup}</span>
             </div>
@@ -878,7 +878,7 @@ function VendorInspectorDrawer({ vendor, allVendors, onSelectVendor, onClose }) 
                   </thead>
                   <tbody className="divide-y divide-[var(--cp-border)]/70 font-mono text-zinc-200">
                     {t.rows.map((r) => (
-                      <tr key={String(r[0])} className="hover:bg-white/[0.02]">
+                      <tr key={String(r[0])} className="hover:bg-black/[0.03]">
                         {r.map((cell, i) => (
                           <td key={i} className={`py-2 pr-3 tabular-nums ${i > 0 ? 'text-right' : 'font-sans font-medium text-zinc-100'}`}>
                             {typeof cell === 'number'
@@ -1040,7 +1040,7 @@ export default function VendorsPanel({ costs, demoMode, awsError = null }) {
       <div className="cp-card flex flex-wrap items-center justify-between gap-4 rounded-2xl p-6">
         <div className="space-y-1">
           <h2 id="vendors-heading" className="font-display text-xl font-bold text-zinc-50">
-            Individual Services
+            Spend this month
           </h2>
           <p className="max-w-xl text-xs leading-relaxed text-zinc-400">
             External AI, voice, telephony &amp; cloud services. Tap any service card to inspect its daily timeline, usage telemetry, and 7-day ledger.
