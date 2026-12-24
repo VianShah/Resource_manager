@@ -1,3 +1,7 @@
+import { cachedLoad, clearCache, peek } from './cache.js';
+
+export { clearCache };
+
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
 async function requestJson(path, options = {}) {
@@ -15,6 +19,9 @@ async function requestJson(path, options = {}) {
   }
   return data;
 }
+
+/** A read that is kept for the visit. `force` asks the server again (path may carry its own forceRefresh flag). */
+const keep = (path, { force = false, request = path } = {}) => cachedLoad(path, () => requestJson(request), { force });
 
 export function fetchHealth() {
   return requestJson('/api/health');
@@ -64,23 +71,30 @@ export function fetchBilling({ forceRefresh = false } = {}) {
 }
 
 export function fetchVendors({ forceRefresh = false } = {}) {
-  return requestJson(`/api/vendors${forceRefresh ? '?forceRefresh=true' : ''}`);
+  return keep('/api/vendors', { force: forceRefresh, request: `/api/vendors${forceRefresh ? '?forceRefresh=true' : ''}` });
 }
 
-export function fetchClients({ forceRefresh = false, month = null, date = null, to = null } = {}) {
+function clientsPath({ month = null, date = null, to = null } = {}) {
   const params = new URLSearchParams();
-  if (forceRefresh) params.set('forceRefresh', 'true');
   if (date && to && to !== date) {
     params.set('from', date);
     params.set('to', to);
   } else if (date) params.set('date', date);
   else if (month) params.set('month', month);
   const qs = params.toString();
-  return requestJson(`/api/clients${qs ? `?${qs}` : ''}`);
+  return `/api/clients${qs ? `?${qs}` : ''}`;
 }
 
+export function fetchClients({ forceRefresh = false, ...when } = {}) {
+  const path = clientsPath(when);
+  return keep(path, { force: forceRefresh, request: forceRefresh ? `${path}${path.includes('?') ? '&' : '?'}forceRefresh=true` : path });
+}
+export const peekClients = (when) => peek(clientsPath(when));
+export const peekVendors = () => peek('/api/vendors');
+
 export function fetchVendorDetail(id, { forceRefresh = false } = {}) {
-  return requestJson(`/api/vendors/${encodeURIComponent(id)}/detail${forceRefresh ? '?forceRefresh=true' : ''}`);
+  const path = `/api/vendors/${encodeURIComponent(id)}/detail`;
+  return keep(path, { force: forceRefresh, request: `${path}${forceRefresh ? '?forceRefresh=true' : ''}` });
 }
 
 export function fetchDeployments({ regions = [] } = {}) {
@@ -121,29 +135,6 @@ export function setAppMode(demoMode) {
 
 export function fetchRecentEvents() {
   return requestJson('/api/events/recent');
-}
-
-export function fetchLearningStatus() {
-  return requestJson('/api/learning/status');
-}
-
-export function reloadLearningEnv() {
-  return requestJson('/api/learning/reload-env', { method: 'POST' });
-}
-
-export function fetchLearningTopics({ q = '', category = 'all' } = {}) {
-  const params = new URLSearchParams();
-  if (q) params.set('q', q);
-  if (category && category !== 'all') params.set('category', category);
-  const qs = params.toString();
-  return requestJson(`/api/learning/topics${qs ? `?${qs}` : ''}`);
-}
-
-export function askLearningAssistant({ prompt, history = [] }) {
-  return requestJson('/api/learning/ask', {
-    method: 'POST',
-    body: JSON.stringify({ prompt, history }),
-  });
 }
 
 export function buildExportUrl({ format = 'csv', regions = [], services = [], product = '', search = '', status = '' } = {}) {
@@ -189,23 +180,24 @@ export function fetchAwsDrill({ service, serviceName = '', resourceId = '', reso
   if (resourceName) params.set('name', resourceName);
   if (from) params.set('from', from);
   if (to) params.set('to', to);
-  return requestJson(`/api/aws/drill?${params.toString()}`);
+  return keep(`/api/aws/drill?${params.toString()}`);
 }
 
 export function fetchTenants({ from = '', to = '' } = {}) {
   const params = new URLSearchParams();
   if (from) params.set('from', from);
   if (to) params.set('to', to);
-  return requestJson(`/api/tenants?${params.toString()}`);
+  return keep(`/api/tenants?${params.toString()}`);
 }
 
-export function fetchTenant(id, { from = '', to = '' } = {}) {
-  const params = new URLSearchParams();
-  if (from) params.set('from', from);
-  if (to) params.set('to', to);
-  return requestJson(`/api/tenants/${encodeURIComponent(id)}?${params.toString()}`);
-}
+const tenantPath = (id, { from, to }) => `/api/tenants/${encodeURIComponent(id)}?${new URLSearchParams({ from, to })}`;
+export const fetchTenant = (id, range, { force = false } = {}) => keep(tenantPath(id, range), { force });
+export const peekTenant = (id, range) => peek(tenantPath(id, range));
 
-export function fetchCostToCollect(id, { from, to }) {
-  return requestJson(`/api/tenants/${encodeURIComponent(id)}/cost-to-collect?${new URLSearchParams({ from, to })}`);
-}
+const ctcPath = (id, { from, to }) => `/api/tenants/${encodeURIComponent(id)}/cost-to-collect?${new URLSearchParams({ from, to })}`;
+export const fetchCostToCollect = (id, range) => keep(ctcPath(id, range));
+export const peekCostToCollect = (id, range) => peek(ctcPath(id, range));
+
+/** Loads every client's page in the background, so opening one is instant. Failures show when the page is opened. */
+export const preloadTenants = (ids, range) =>
+  Promise.allSettled(ids.flatMap((id) => [fetchTenant(id, range), fetchCostToCollect(id, range)]));

@@ -13,10 +13,6 @@ import { CostService } from '../core/costService.js';
 import { DemoMockStore } from '../core/demoData.js';
 import { SseEmitter } from '../core/sseEmitter.js';
 import { formatResourcesCsv } from '../core/exportFormatter.js';
-import {
-  createLearningService,
-  detectLearningLlmConfig,
-} from '../core/learningCenter.js';
 import { ProductClassifier } from '../core/productClassifier.js';
 
 function startTestServer(app) {
@@ -129,7 +125,6 @@ test('API endpoints support resource discovery, EC2 SSE transitions, mode guard,
     sseEmitter,
     mockStore,
     vendorRegistry: new VendorRegistry({ env: {} }), // no other live source, whatever this machine's .env holds
-    learningService: createLearningService({ env: {} }),
     credentialDetector: async () => ({
       detected: false,
       accountId: null,
@@ -262,116 +257,6 @@ test('formatResourcesCsv escapes quotes and commas cleanly', () => {
   assert.match(csv, /"Role=api,edge"/);
 });
 
-test('AWS Learning Center searches offline, gates chatbot without .env key, and enforces AWS-only scope', async () => {
-  // 1. Placeholder keys must stay locked
-  assert.equal(detectLearningLlmConfig({ OPENAI_API_KEY: 'sk-...' }).enabled, false);
-  const geminiCfg = detectLearningLlmConfig({ GEMINI_API_KEY: 'AIzaSyTestRealKeyExample12345' });
-  assert.equal(geminiCfg.enabled, true);
-  assert.equal(geminiCfg.provider, 'gemini');
-  assert.equal(geminiCfg.model, 'gemini-2.5-flash');
-
-  // 2. No key in env -> topics work, /api/learning/ask returns 503 LLM_API_KEY_REQUIRED
-  const lockedSse = new SseEmitter({ heartbeatMs: 60_000 });
-  const lockedApp = await createApp({
-    initialDemoMode: true,
-    pluginRegistry: new PluginRegistry(),
-    sseEmitter: lockedSse,
-    learningService: createLearningService({ env: {} }),
-    credentialDetector: async () => ({ detected: false, accountId: null, source: 'test' }),
-  });
-  const lockedSrv = await startTestServer(lockedApp);
-  try {
-    const statusRes = await fetch(`${lockedSrv.baseUrl}/api/learning/status`);
-    assert.equal(statusRes.status, 200);
-    const statusBody = await statusRes.json();
-    assert.equal(statusBody.enabled, false);
-    assert.equal(statusBody.requiresApiKey, true);
-
-    const topicsRes = await fetch(`${lockedSrv.baseUrl}/api/learning/topics?q=bedrock`);
-    assert.equal(topicsRes.status, 200);
-    const topicsBody = await topicsRes.json();
-    assert.ok(topicsBody.topics.some((t) => t.id === 'amazon-bedrock'));
-
-    const gatedAsk = await fetch(`${lockedSrv.baseUrl}/api/learning/ask`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: 'Explain EC2 Graviton pricing' }),
-    });
-    assert.equal(gatedAsk.status, 503);
-    const gatedBody = await gatedAsk.json();
-    assert.equal(gatedBody.requiresApiKey, true);
-    assert.equal(gatedBody.code, 'LLM_API_KEY_REQUIRED');
-  } finally {
-    lockedSse.stopHeartbeat();
-    lockedSrv.server.close();
-  }
-
-  // 3. Key present -> LLM called for AWS queries; non-AWS queries blocked deterministically
-  let llmCalls = 0;
-  let capturedSystemPrompt = '';
-  const fakeFetch = async (_url, opts) => {
-    llmCalls += 1;
-    const reqJson = JSON.parse(opts.body);
-    capturedSystemPrompt = reqJson.messages?.[0]?.content || '';
-    return new Response(
-      JSON.stringify({
-        choices: [
-          {
-            message: {
-              content:
-                'Gateway VPC Endpoints for Amazon S3 route traffic privately over the AWS backbone at zero per-GB NAT Gateway processing fee.',
-            },
-          },
-        ],
-      }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } }
-    );
-  };
-
-  const liveSse = new SseEmitter({ heartbeatMs: 60_000 });
-  const liveLearningApp = await createApp({
-    initialDemoMode: true,
-    pluginRegistry: new PluginRegistry(),
-    sseEmitter: liveSse,
-    learningService: createLearningService({
-      env: { OPENAI_API_KEY: 'sk-test-valid-openai-key-123456' },
-      fetchImpl: fakeFetch,
-    }),
-    credentialDetector: async () => ({ detected: false, accountId: null, source: 'test' }),
-  });
-  const liveSrv = await startTestServer(liveLearningApp);
-  try {
-    const awsRes = await fetch(`${liveSrv.baseUrl}/api/learning/ask`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: 'How do VPC endpoints cut NAT Gateway costs?' }),
-    });
-    assert.equal(awsRes.status, 200);
-    const awsBody = await awsRes.json();
-    assert.equal(awsBody.refused, false);
-    assert.equal(awsBody.awsOnly, true);
-    assert.equal(awsBody.provider, 'openai');
-    assert.match(awsBody.answer, /Gateway VPC Endpoints/i);
-    assert.match(capturedSystemPrompt, /ONLY questions about Amazon Web Services \(AWS\)/i);
-    assert.equal(llmCalls, 1);
-
-    const offTopicRes = await fetch(`${liveSrv.baseUrl}/api/learning/ask`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: 'Write me a pasta carbonara recipe' }),
-    });
-    assert.equal(offTopicRes.status, 200);
-    const offTopicBody = await offTopicRes.json();
-    assert.equal(offTopicBody.refused, true);
-    assert.equal(offTopicBody.awsOnly, true);
-    assert.match(offTopicBody.answer, /ONLY answer questions about Amazon Web Services/i);
-    assert.equal(llmCalls, 1, 'Off-topic refusal must not consume LLM API quota');
-  } finally {
-    liveSse.stopHeartbeat();
-    liveSrv.server.close();
-  }
-});
-
 test('ProductClassifier maps LeadX/Kollect/Voiz/Extras and supports Reassign Product API + SSE', async () => {
   const tmpOverrides = path.join(os.tmpdir(), `prod-overrides-${Date.now()}.json`);
   const tmpCostFile = path.join(os.tmpdir(), `prod-cost-${Date.now()}.json`);
@@ -417,7 +302,6 @@ test('ProductClassifier maps LeadX/Kollect/Voiz/Extras and supports Reassign Pro
     sseEmitter: sse,
     mockStore,
     productClassifier: classifier,
-    learningService: createLearningService({ env: {} }),
     credentialDetector: async () => ({ detected: false, accountId: null, source: 'test' }),
   });
   const srv = await startTestServer(app);

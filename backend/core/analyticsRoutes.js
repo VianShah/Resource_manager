@@ -217,6 +217,15 @@ export function mountAnalytics(app, { self, snapshotStore, vendorRegistry, now =
     }
   });
 
+  const voizMoney = (bucket) => {
+    if (bucket.voizCostInr === null || bucket.voizCostInr === undefined) return null;
+    const parts = {};
+    for (const c of (bucket.campaigns || []).filter((x) => x.source === 'Voiz')) {
+      for (const [k, v] of Object.entries(c.vendors || {})) if (v) parts[k] = Math.round(((parts[k] || 0) + v) * 100) / 100;
+    }
+    return { costInr: bucket.voizCostInr, billedInr: bucket.revenueInr, profitInr: bucket.marginInr, parts };
+  };
+
   // Tenants: one page per client. GET /api/tenants -> the clients; GET /api/tenants/:id?from&to -> its campaigns and cost.
   // Voiz and Sarvam campaigns come from the client-burn view; Kollect campaigns (by channel) are read through Kollect's read-only API.
   // cfg.kollectClients maps a CloudPulse client id to the Kollect client_id (e.g. {"<client id>":"<kollect client id>"}).
@@ -267,6 +276,8 @@ export function mountAnalytics(app, { self, snapshotStore, vendorRegistry, now =
       res.json({
         from, to,
         tenant: { id: bucket.id, name: bucket.name, grossInr: bucket.grossInr, netInr: bucket.netInr, services: bucket.services },
+        // Voiz's own records: cost = what Predixion spent (infrastructure, phone, speech), billed = what the client is charged.
+        voiz: voizMoney(bucket),
         // Voiz campaigns carry the cost Voiz gives directly, plus what the client was billed.
         voizCampaigns: (bucket.campaigns || []).filter((c) => c.source === 'Voiz'),
         sarvamCampaigns: (bucket.campaigns || []).filter((c) => c.source === 'Sarvam'),

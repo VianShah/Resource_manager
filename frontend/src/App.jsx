@@ -22,11 +22,14 @@ import {
   fetchInsights,
   fetchProducts,
   fetchRecentEvents,
-  fetchLearningStatus,
   triggerResourceAction,
   reassignResourceProduct,
   setAppMode,
   fetchTenants,
+  fetchClients,
+  fetchVendors,
+  preloadTenants,
+  clearCache,
 } from './api/client.js';
 import { downloadExport } from './utils/exportUtils.js';
 import { useCloudPulseStream } from './hooks/useCloudPulseStream.js';
@@ -40,12 +43,13 @@ import ResourceDrawer from './components/ResourceDrawer.jsx';
 import ActionModal from './components/ActionModal.jsx';
 import EventStream from './components/EventStream.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
-import AwsLearningCenter from './components/AwsLearningCenter.jsx';
 import ProductPortfolioCards from './components/ProductPortfolioCards.jsx';
 import VendorsPanel from './components/VendorsPanel.jsx';
 import ClientBurnPanel from './components/ClientBurnPanel.jsx';
 import TenantPanel, { defaultRange } from './components/TenantPanel.jsx';
 import Sidebar from './components/Sidebar.jsx';
+import ClientTabs from './components/ClientTabs.jsx';
+import DateRange from './components/DateRange.jsx';
 import MonthSwitch from './components/MonthSwitch.jsx';
 import { monthChoices } from './utils/months.js';
 import { timeAgo, istStamp } from './utils/timeAgo.js';
@@ -53,11 +57,10 @@ import { SSO_ERROR_RE, buildAwsErrorBanner, describeAwsError } from './utils/aws
 
 const PAGES = {
   overview: { label: 'Overview', sub: 'Spend across every client, product and AWS service.' },
-  clients: { label: 'All clients', sub: 'Every client side by side. Tap a card for its services and campaigns.' },
+  clients: { label: 'Clients', sub: 'Every client side by side. Pick one for its costs, collections and campaigns.' },
   products: { label: 'Products', sub: 'AWS cost per product, day by day.' },
   aws: { label: 'AWS & Fleet', sub: 'Account-wide AWS spend, running resources and controls.' },
   services: { label: 'Individual services', sub: 'Sarvam, Vobiz, Voiz, LiveKit and the rest, one by one.' },
-  learning: { label: 'AWS Learning', sub: 'Reference and Q&A on the AWS services in use.' },
 };
 /** The page lives in the address (#client/<id>), so a client page can be bookmarked and Back works. */
 const pageFromHash = () => {
@@ -81,9 +84,13 @@ export default function App() {
   const [tenants, setTenants] = useState([]);
   const [tenantsNote, setTenantsNote] = useState('Loading clients…');
   const [clientRange, setClientRange] = useState(defaultRange);
+  const [refreshKey, setRefreshKey] = useState(0); // Refresh: forget kept answers and load every page's data again
+  const forgetKept = () => {
+    clearCache();
+    setRefreshKey((n) => n + 1);
+  };
   const [ready, setReady] = useState(false); // the server has said whether this is live or demo
   const [demoDetailsOpen, setDemoDetailsOpen] = useState(false);
-  const [learningStatus, setLearningStatus] = useState(null);
   const [productSummary, setProductSummary] = useState(null);
   const [month, setMonth] = useState(() => monthChoices().current);
   const [day, setDay] = useState(null); // YYYY-MM-DD (IST) when one day is picked (or the first day of a range)
@@ -145,15 +152,20 @@ export default function App() {
     }
     let live = true;
     setTenantsNote((prev) => (prev === null ? null : 'Loading clients…'));
+    // Everything the other pages need is asked for now, so clicking a tab does not wait.
+    fetchClients({ month: monthChoices().current }).catch(() => {});
+    fetchClients({ date: clientRange.from, to: clientRange.to === clientRange.from ? null : clientRange.to }).catch(() => {});
+    fetchVendors().catch(() => {});
     fetchTenants(clientRange)
       .then((r) => {
         if (!live) return;
         setTenants(r.tenants || []);
+        preloadTenants((r.tenants || []).map((t) => t.id), clientRange);
         setTenantsNote(r.tenants?.length ? null : 'No clients set up yet.');
       })
       .catch((e) => live && setTenantsNote(`Clients could not be loaded: ${e.message}`));
     return () => { live = false; };
-  }, [ready, demoMode, clientRange]);
+  }, [ready, demoMode, clientRange, refreshKey]);
 
   // Global Cmd+K / Ctrl+K shortcut opens Command Palette
   useEffect(() => {
@@ -320,11 +332,6 @@ export default function App() {
         setCredentials(health.credentials || null);
         setSnapshots(health.snapshots || null);
         setSetupMissing(health.hosted ? health.setup?.missing || [] : []);
-        if (health.learningCenterLlm) {
-          setLearningStatus(health.learningCenterLlm);
-        } else {
-          fetchLearningStatus().then((st) => active && setLearningStatus(st)).catch(() => {});
-        }
         if (health.availableRegions?.length) {
           setAvailableRegions(health.availableRegions);
         }
@@ -398,6 +405,7 @@ export default function App() {
   const handleModeChanged = useCallback(
     (payload) => {
       pushEvent(payload);
+      clearCache();
       setDemoMode(Boolean(payload.demoMode));
     },
     [pushEvent]
@@ -432,6 +440,7 @@ export default function App() {
     setBanner(null);
     try {
       const result = await setAppMode(targetDemoMode);
+      forgetKept();
       setDemoMode(Boolean(result.demoMode));
       setCredentials(result.credentials);
       setSnapshots(result.snapshots || null);
@@ -546,8 +555,12 @@ export default function App() {
 
   const clientId = page.startsWith('client/') ? page.slice(7) : null;
   const pageInfo = clientId
-    ? { label: tenants.find((t) => t.id === clientId)?.name || 'Client', sub: 'What this client cost, campaign by campaign.' }
+    ? { label: tenants.find((t) => t.id === clientId)?.name || 'Client', sub: 'What this client cost, what it was billed and what was collected.' }
     : PAGES[page];
+  const openClient = (id, range) => {
+    setClientRange(range);
+    setPage(`client/${id}`);
+  };
   const isHome = ['overview', 'clients', 'products', 'aws'].includes(page);
 
   return (
@@ -577,16 +590,17 @@ export default function App() {
         onChangeAccountFilter={setAccountFilter}
         availableEnvs={availableEnvs}
         refreshing={loadingResources}
-        onRefresh={() =>
-          Promise.all([
+        onRefresh={() => {
+          forgetKept();
+          return Promise.all([
             loadResources({ regions: selectedRegions, notify: true }),
             loadCosts({ forceRefresh: false }),
             loadBilling({ forceRefresh: false }),
             loadDeployments({ regions: selectedRegions }),
             loadInsights({ regions: selectedRegions }),
             loadProducts({ regions: selectedRegions }),
-          ])
-        }
+          ]);
+        }}
         exporting={exporting}
         onExport={handleExport}
         onOpenCommandPalette={() => setCommandOpen(true)}
@@ -729,14 +743,15 @@ export default function App() {
                     <button
                       type="button"
                       disabled={loadingResources}
-                      onClick={() =>
-                        Promise.all([
+                      onClick={() => {
+                        forgetKept();
+                        return Promise.all([
                           loadResources({ regions: selectedRegions, notify: true }),
                           loadCosts({ forceRefresh: false }),
                           loadInsights({ regions: selectedRegions }),
                           loadProducts({ regions: selectedRegions }),
-                        ])
-                      }
+                        ]);
+                      }}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-zinc-500 disabled:opacity-50"
                     >
                       <RefreshCw className={`h-3 w-3 ${loadingResources ? 'animate-spin' : ''}`} />
@@ -757,25 +772,46 @@ export default function App() {
           </div>
         )}
 
+        {(clientId || page === 'clients') && !demoMode && <ClientTabs page={page} tenants={tenants} onNavigate={setPage} />}
+
         {clientId ? (
           demoMode ? (
             <p className="text-sm text-zinc-400">{tenantsNote}</p>
           ) : (
-            <TenantPanel clientId={clientId} range={clientRange} onRangeChange={setClientRange} />
+            <TenantPanel key={refreshKey} clientId={clientId} range={clientRange} onRangeChange={setClientRange} />
           )
         ) : page === 'services' ? (
-          <VendorsPanel costs={costs} demoMode={demoMode} awsError={awsCostError} hosted={hosted} />
-        ) : page === 'learning' ? (
-          <AwsLearningCenter
-            initialStatus={learningStatus}
-            onStatusChange={setLearningStatus}
-          />
+          <VendorsPanel key={refreshKey} costs={costs} demoMode={demoMode} awsError={awsCostError} hosted={hosted} />
         ) : (
           <>
-            <MonthSwitch month={month} day={day} dayTo={dayTo} onChange={handleChangeMonth} onDay={handleChangeDay} />
+            {/* The Clients page and each client's page share one date range. Demo replay only has saved months. */}
+            {page === 'clients' && !demoMode ? (
+              <DateRange from={clientRange.from} to={clientRange.to} onChange={setClientRange} />
+            ) : (
+              <MonthSwitch month={month} day={day} dayTo={dayTo} onChange={handleChangeMonth} onDay={handleChangeDay} />
+            )}
 
-            {(page === 'overview' || page === 'clients') && (
-              <ClientBurnPanel demoMode={demoMode} month={month} date={day} dateTo={dayTo} onRange={({ from, to }) => handleChangeDay(from, to)} />
+            {page === 'clients' && !demoMode && (
+              <ClientBurnPanel
+                key={refreshKey}
+                demoMode={demoMode}
+                month={clientRange.to.slice(0, 7)}
+                date={clientRange.from}
+                dateTo={clientRange.to === clientRange.from ? null : clientRange.to}
+                onRange={setClientRange}
+                onOpenClient={openClient}
+              />
+            )}
+            {(page === 'overview' || (page === 'clients' && demoMode)) && (
+              <ClientBurnPanel
+                key={refreshKey}
+                demoMode={demoMode}
+                month={month}
+                date={day}
+                dateTo={dayTo}
+                onRange={({ from, to }) => handleChangeDay(from, to)}
+                onOpenClient={demoMode ? null : openClient}
+              />
             )}
 
             {(page === 'overview' || page === 'products') && (
@@ -827,6 +863,7 @@ export default function App() {
                 />
 
                 <CostCharts
+                  awsError={awsCostError}
                   costs={costs}
                   billing={billing}
                   insights={insights}
@@ -893,22 +930,22 @@ export default function App() {
           setProductFilter(prod);
         }}
         onToggleMode={handleToggleMode}
-        onRefresh={() =>
-          Promise.all([
+        onRefresh={() => {
+          forgetKept();
+          return Promise.all([
             loadResources({ regions: selectedRegions, notify: true }),
             loadCosts({ forceRefresh: false }),
             loadBilling({ forceRefresh: false }),
             loadDeployments({ regions: selectedRegions }),
             loadInsights({ regions: selectedRegions }),
             loadProducts({ regions: selectedRegions }),
-          ])
-        }
+          ]);
+        }}
         onExport={handleExport}
         onJumpToAi={() => {
           setPage('aws');
           setTimeout(() => document.getElementById('ai-copilot')?.scrollIntoView({ behavior: 'smooth' }), 60);
         }}
-        onOpenLearningCenter={() => setPage('learning')}
       />
 
       <ResourceDrawer

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Cloud, GraduationCap, Layers, LayoutDashboard, Package, Server, Users, X } from 'lucide-react';
+import { Cloud, Layers, LayoutDashboard, Package, Server, Users, X } from 'lucide-react';
 
 const inrShort = (n) => {
   if (!Number.isFinite(n)) return null;
@@ -9,7 +9,6 @@ const inrShort = (n) => {
 };
 
 const COST_PAGES = [
-  { id: 'clients', label: 'All clients', icon: Users },
   { id: 'products', label: 'Products', icon: Package },
   { id: 'aws', label: 'AWS & Fleet', icon: Server },
   { id: 'services', label: 'Individual services', icon: Layers },
@@ -75,7 +74,8 @@ export default function Sidebar({ page, onNavigate, tenants, tenantsNote, open, 
           <Section title="Overview">
             <Item label="Overview" icon={LayoutDashboard} active={page === 'overview'} onClick={() => go('overview')} />
           </Section>
-          <Section title="Client pages">
+          <Section title="Clients">
+            <Item label="All clients" icon={Users} active={page === 'clients'} onClick={() => go('clients')} />
             {tenants.map((t) => (
               <Item
                 key={t.id}
@@ -92,9 +92,6 @@ export default function Sidebar({ page, onNavigate, tenants, tenantsNote, open, 
             {COST_PAGES.map((p) => (
               <Item key={p.id} label={p.label} icon={p.icon} active={page === p.id} onClick={() => go(p.id)} />
             ))}
-          </Section>
-          <Section title="Learn">
-            <Item label="AWS Learning" icon={GraduationCap} active={page === 'learning'} onClick={() => go('learning')} />
           </Section>
         </nav>
 

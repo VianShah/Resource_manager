@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 
-import { fetchTenant } from '../api/client.js';
+import { clearCache, fetchTenant, peekTenant } from '../api/client.js';
 import CostToCollect from './CostToCollect.jsx';
 import DateRange from './DateRange.jsx';
 import Section from './Section.jsx';
@@ -19,6 +19,40 @@ export const defaultRange = () => {
   return { from: istDay(new Date(now.getTime() - 6 * 86_400_000)), to: istDay(now) };
 };
 
+const profitOf = (cost, billed) => (Number.isFinite(cost) && Number.isFinite(billed) ? billed - cost : null);
+function Profit({ cost, billed }) {
+  const p = profitOf(cost, billed);
+  return <td className={`text-right tabular-nums ${p < 0 ? 'text-[#B8432F]' : 'text-[#087A66]'}`}>{inr(p)}</td>;
+}
+
+const VOIZ_PART = { aws: 'AWS infrastructure', livekit: 'LiveKit', vobiz: 'Vobiz phone calls', sarvam: 'Speech and AI' };
+
+/** Voiz money: what the calls cost Predixion against what the client is billed. Both come straight from Voiz. */
+function VoizMoney({ voiz }) {
+  const loss = voiz.profitInr < 0;
+  const tiles = [
+    ['Cost', voiz.costInr, 'what we spent', 'text-[#022440]'],
+    ['Billed', voiz.billedInr, 'what we charge the client', 'text-[#022440]'],
+    [loss ? 'Loss' : 'Profit', voiz.profitInr === null ? null : Math.abs(voiz.profitInr), 'billed − cost', loss ? 'text-[#B8432F]' : 'text-[#087A66]'],
+  ];
+  return (
+    <Section id="voiz-money" title="Voiz: cost and billed" summary={`Cost ${inr(voiz.costInr)} · Billed ${inr(voiz.billedInr)}`}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {tiles.map(([label, value, hint, colour]) => (
+          <div key={label} className="cp-subcard rounded-xl p-4">
+            <div className="text-xs text-zinc-400">{label}</div>
+            <div className={`mt-1 text-xl font-bold tabular-nums ${colour}`}>{inr(value)}</div>
+            <div className="text-[11px] text-zinc-400">{hint}</div>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-xs text-zinc-400">
+        Cost is made up of {Object.entries(voiz.parts).map(([k, v]) => `${VOIZ_PART[k] || k} ${inr(v)}`).join(', ')}. Voiz works it out from its own rates; it is not an invoice, so do not add it to the client total above.
+      </p>
+    </Section>
+  );
+}
+
 /** Campaigns of one source, highest cost first. `billed` adds what the client was billed (Voiz only). */
 function CampaignTable({ id, title, rows, billed = false }) {
   if (!rows.length) return null;
@@ -26,16 +60,16 @@ function CampaignTable({ id, title, rows, billed = false }) {
     <Section id={id} title={title} summary={`${rows.length} campaigns`}>
       <div className="max-h-[32rem] overflow-auto">
         <table className="w-full text-left text-xs text-zinc-300">
-          <thead className="sticky top-0 bg-white text-zinc-400"><tr><th className="py-2">Campaign</th><th className="text-right">Dials</th><th className="text-right">Answered</th><th className="text-right">Minutes</th><th className="text-right">Cost</th>{billed && <th className="text-right">Billed</th>}</tr></thead>
+          <thead className="sticky top-0 bg-white text-zinc-400"><tr><th className="py-2">Campaign</th><th className="text-right">Dials</th><th className="text-right">Answered</th><th className="text-right">Minutes</th><th className="text-right">Cost</th>{billed && <><th className="text-right">Billed</th><th className="text-right">Profit</th></>}</tr></thead>
           <tbody>
-            {rows.map((c) => (
-              <tr key={c.id} className="border-t border-zinc-800">
+            {rows.map((c, i) => (
+              <tr key={`${c.id}-${i}`} className="border-t border-zinc-800">
                 <td className="py-2 pr-3 font-medium text-[#022440]">{c.name}</td>
                 <td className="text-right tabular-nums">{count(c.dials)}</td>
                 <td className="text-right tabular-nums">{count(c.answered)}</td>
                 <td className="text-right tabular-nums">{count(c.minutes)}</td>
                 <td className="text-right tabular-nums">{inr(c.costInr)}</td>
-                {billed && <td className="text-right tabular-nums">{inr(c.billedInr)}</td>}
+                {billed && <><td className="text-right tabular-nums">{inr(c.billedInr)}</td><Profit cost={c.costInr} billed={c.billedInr} /></>}
               </tr>
             ))}
           </tbody>
@@ -45,18 +79,53 @@ function CampaignTable({ id, title, rows, billed = false }) {
   );
 }
 
+/** What each service cost this client, with the lines behind it. A source that could not be read says why. */
+function ServiceCosts({ services, notes, total }) {
+  const awsNote = !services.some((s) => s.id.startsWith('aws')) && notes.find((n) => n.startsWith('AWS'));
+  return (
+    <Section id="services" title="Cost by service" summary={inr(total)}>
+      <ul className="divide-y divide-[var(--cp-border)] text-xs text-zinc-300">
+        {services.map((s) => (
+          <li key={s.id} className="py-2">
+            <div className="flex items-baseline gap-3">
+              <span className="font-medium text-[#022440]">{s.name}</span>
+              <span className="ml-auto text-zinc-400">{total > 0 ? `${Math.round((s.grossInr / total) * 100)}%` : ''}</span>
+              <span className="w-24 text-right font-semibold tabular-nums text-[#022440]">{inr(s.grossInr)}</span>
+            </div>
+            {s.basis && <div className="mt-0.5 text-zinc-400">{s.basis}</div>}
+            {(s.details?.length > 0 || s.resources?.length > 0) && (
+              <details className="mt-1">
+                <summary className="cursor-pointer text-[#087A66]">Show what is behind this</summary>
+                <ul className="mt-1 space-y-0.5 pl-4 tabular-nums">
+                  {(s.details || []).map((d) => <li key={d}>{d}</li>)}
+                  {(s.resources || []).map((r) => (
+                    <li key={`${r.product}-${r.service}-${r.name}`} className="flex gap-3"><span className="min-w-0 truncate">{r.name}</span><span className="text-zinc-500">{r.service}</span><span className="ml-auto">{inr(r.inr)}</span></li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </li>
+        ))}
+        {awsNote && <li className="flex gap-3 py-2"><span className="font-medium text-[#022440]">AWS</span><span className="ml-auto text-right text-[#B8432F]">Not in the total. {awsNote}</span></li>}
+      </ul>
+    </Section>
+  );
+}
+
 /** One client's page: its total, then every campaign with its cost and (for Kollect clients) cost by channel. */
 export default function TenantPanel({ clientId: selected, range, onRangeChange: setRange }) {
-  const [data, setData] = useState(null);
+  const [data, setData] = useState(() => peekTenant(selected, range));
+  const [reloads, setReloads] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   const load = useCallback(() => {
     if (!selected) return undefined;
     let live = true;
-    setLoading(true);
+    const kept = peekTenant(selected, range);
+    setLoading(!kept);
     setError(null);
-    setData(null); // never show one client's numbers under another client's tab
+    setData(kept); // never show one client's numbers under another client's tab
     fetchTenant(selected, range)
       .then((r) => live && setData(r))
       .catch((e) => live && setError(e.message))
@@ -64,6 +133,11 @@ export default function TenantPanel({ clientId: selected, range, onRangeChange: 
     return () => { live = false; };
   }, [selected, range]);
   useEffect(() => load(), [load]);
+  const reload = () => {
+    clearCache();
+    setReloads((n) => n + 1);
+    load();
+  };
 
   const maxChannel = useMemo(() => Math.max(1, ...(data?.kollect?.byChannel || []).map((c) => c.costInr)), [data]);
 
@@ -71,7 +145,7 @@ export default function TenantPanel({ clientId: selected, range, onRangeChange: 
     <section aria-label="Client page">
       <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-300">
         <DateRange from={range.from} to={range.to} onChange={setRange} />
-        <button type="button" onClick={load} className="cp-subcard inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium text-zinc-200 hover:border-zinc-600" aria-label="Reload this client">
+        <button type="button" onClick={reload} className="cp-subcard inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium text-zinc-200 hover:border-zinc-600" aria-label="Reload this client">
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
           Reload
         </button>
@@ -91,7 +165,9 @@ export default function TenantPanel({ clientId: selected, range, onRangeChange: 
             <div className="cp-card rounded-xl p-4"><div className="text-xs text-zinc-400">Campaigns</div><div className="mt-1 text-2xl font-bold tabular-nums text-[#022440]">{count(data.voizCampaigns.length + (data.kollect ? data.kollect.campaigns.length : data.sarvamCampaigns.length))}</div></div>
           </div>
 
-          <CostToCollect clientId={selected} from={range.from} to={range.to} />
+          {data.voiz && <VoizMoney voiz={data.voiz} />}
+          <ServiceCosts services={data.tenant.services} notes={data.notes} total={data.tenant.grossInr} />
+          <CostToCollect key={reloads} clientId={selected} from={range.from} to={range.to} />
 
           {data.kollect && (
             <Section id="channels" title="Cost by communication type" summary={inr(data.kollect.totalInr)}>

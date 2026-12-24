@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 
-import { fetchCosts, fetchVendorDetail, fetchVendors } from '../api/client.js';
+import { fetchCosts, fetchVendorDetail, fetchVendors, peekVendors } from '../api/client.js';
 import { timeAgo, istStamp } from '../utils/timeAgo.js';
 import { awsDailyView, dailyHeadlineLabel, dayLabel } from '../utils/awsDaily.js';
 import { awsPeriods, periodTotals, hasAnyPeriod, timelineView, rangeSpend, daysBetween } from '../utils/periods.js';
@@ -938,7 +938,7 @@ function VendorInspectorDrawer({ vendor, allVendors, onSelectVendor, onClose }) 
 }
 
 export default function VendorsPanel({ costs, demoMode, awsError = null }) {
-  const [data, setData] = useState(null);
+  const [data, setData] = useState(peekVendors);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [awsView, setAwsView] = useState('day'); // AWS card: 'day' (default) or 'mtd'

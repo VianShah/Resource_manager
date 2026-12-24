@@ -1,7 +1,7 @@
-# `CloudPulse` — Complete Engineering, FinOps, Learning Center & Setup Manual
+# `CloudPulse` — Complete Engineering, FinOps & Setup Manual
 
 > **Zero-Bottleneck One-Stop Reference for Any System, Operator, or AI IDE**
-> This document contains every single step to install, configure, troubleshoot, extend, deploy, and operate **CloudPulse** (AWS Resource, FinOps & AWS-Only Learning Command Center) on Windows, macOS, Linux, or Docker without bottlenecks—plus full REST/SSE APIs, AWS terminology glossary, Cost Analysis (May–Oct 2026), and copy-paste prompts.
+> This document contains every single step to install, configure, troubleshoot, extend, deploy, and operate **CloudPulse** (AWS Resource, FinOps Command Center) on Windows, macOS, Linux, or Docker without bottlenecks—plus full REST/SSE APIs, AWS terminology glossary, Cost Analysis (May–Oct 2026), and copy-paste prompts.
 
 ---
 
@@ -14,7 +14,7 @@
 5. [Environment Variables Reference](#5-environment-variables-reference)
 6. [Backend REST API & Real-Time SSE Specification](#6-backend-rest-api--real-time-sse-specification)
 7. [Extending with New AWS Service Plugins](#7-extending-with-new-aws-service-plugins)
-8. [Frontend Command Center, AWS Branding & Learning Center Guide](#8-frontend-command-center-aws-branding--learning-center-guide)
+8. [Frontend Command Center & AWS Branding Guide](#8-frontend-command-center--aws-branding-guide)
 9. [Complete AWS, FinOps & Architecture Terminology Glossary](#9-complete-aws-finops--architecture-terminology-glossary)
 10. [AWS Cost Analysis (May 1 – Oct 31, 2026) & Live Baseline](#10-aws-cost-analysis-may-1--oct-31-2026--live-baseline)
 11. [Troubleshooting Runbook](#11-troubleshooting-runbook)
@@ -52,11 +52,10 @@ Think of Amazon Web Services (AWS) like a giant office building running servers,
    - The green **`Live`** badge on the top left streams instant updates (such as server start/stop/reboot changes or product reassignments) without manual page reloads.
 
 ### Guided Tour of What You See on Screen
-- **Two-Row Command Header:** Row 1 shows the **CloudPulse** logo, real-time **`● Live`** status pill, **AWS Command Center / AWS Learning Center** tabs, and active account status. Row 2 directly below provides Account Scope, AWS Regions, `Ctrl+K` Search, **AI FinOps** shortcut, `Demo / Live AWS` toggle, **Refresh**, and **Export (`CSV` / `JSON`)**.
+- **Two-Row Command Header:** Row 1 shows the **CloudPulse** logo, real-time **`● Live`** status pill, and active account status. Row 2 directly below provides Account Scope, AWS Regions, `Ctrl+K` Search, **AI FinOps** shortcut, `Demo / Live AWS` toggle, **Refresh**, and **Export (`CSV` / `JSON`)**.
 - **Top Product Cost Center Cards (`LEADX`, `VOIZ`, `KOLLECT`, `EXTRAS`):** Shows each product's spend so far this month, projected monthly run-rate, share of company spend, and active service counts. Clicking any card filters the entire dashboard to focus on that product.
 - **KPI Summary & Daily Charts:** Month-to-Date Spend, End-of-Month Forecast against budget, Active Fleet breakdown, #1 Cost Driver, daily product/service charts, and **AI FinOps Insights** (unusual spend alerts & savings suggestions).
 - **Resource Table & Inspector Drawer:** Filterable, grouped list of every cloud asset with start/stop/reboot controls, 1-click product reassignment, and downloadable `CSV`/`JSON` reports for finance teams.
-- **AWS Learning Center Tab:** Built-in AWS guide library plus an **AWS-only AI Q&A assistant** (activated whenever an LLM API key is configured in `.env`).
 
 > **Meeting One-Liner:** *"CloudPulse connects to our AWS account, discovers every cloud service we're paying for, automatically sorts all servers and costs under **LEADX**, **VOIZ**, **KOLLECT**, and **Shared Infrastructure (EXTRAS)**, and gives us live spend tracking, monthly forecasts, and cost controls on one screen."*
 
@@ -64,22 +63,21 @@ Think of Amazon Web Services (AWS) like a giant office building running servers,
 
 ## 1. System Overview & Architecture
 
-**CloudPulse** is a plug-and-play **AWS Interactive Resource, FinOps Cost Manager & AWS Learning Center** built with:
+**CloudPulse** is a plug-and-play **AWS Interactive Resource, & FinOps Cost Manager** built with:
 - **Backend:** Node.js 22 (ESM), Express 4, and modular **AWS SDK v3** adapters (`@aws-sdk/client-ec2`, `ecs`, `s3`, `rds`, `lambda`, `elastic-load-balancing-v2`, `elasticache`, `dynamodb`, `resource-groups-tagging-api`, `cost-explorer`, `sts`, `@aws-sdk/credential-provider-node`).
 - **Frontend:** React 18, Vite 5, Tailwind CSS 3, Lucide Icons, and Recharts 2—styled exclusively in pure dark Obsidian (`#09090B` canvas, `#111114` cards, `#27272A` hairlines) with prominent **CloudPulse AWS Branding (`#FF9900` AWS Orange & `#252F3E` AWS Squid Ink)**.
 - **Real-Time Sync:** Server-Sent Events (SSE) on `/api/events` and `/api/stream` streaming live EC2 state transitions (`pending` → `running`, `stopping` → `stopped`, `rebooting` → `running`), inventory sync events, product reassignments, and mode switches.
 - **Product Classification Engine:** Configurable rules (`backend/config/product-rules.json` + `backend/core/productClassifier.js`) mapping every AWS resource and spend stream into **Predixion AI** product lines (**`LEADX`**, **`VOIZ`**, **`KOLLECT`**, and **`EXTRAS`**) via manual override, core AWS tags (`Product`/`Project`/`App`/`Application`/`CostCenter`/`Service`/`Role`/`Workload`), naming prefixes/keywords, and fallback—with one-click **Reassign Product Tag** (`POST /api/resources/:service/:id/product`).
 - **FinOps Intelligence:** 1-hour dual-layer Cost Explorer caching (`memory` + `backend/data/cost-cache.json`), Gross vs. Net (`RECORD_TYPE` Credit/Refund) filtering, statistical Z-score anomaly detection, remaining-month trajectory forecasting, right-sizing recommendations, and a pluggable FinOps AI Copilot (`builtin` statistical engine at \$0, with optional `openai`, `anthropic`, or `bedrock` adapters).
-- **AWS Learning Center:** Curated local AWS & FinOps Reference Search Library paired with an **AWS-Only LLM Doubts Chatbot** (`backend/core/learningCenter.js`) that answers questions **exclusively through a real LLM when an LLM API key is configured in `.env`** (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or `LLM_API_KEY`) and enforces strict AWS-only guardrails.
 
 ```mermaid
 flowchart LR
-  UI["CloudPulse UI (:5173)<br/>AWS Command Center + Learning Center"] -->|"REST /api/* & SSE"| PROXY["Vite Proxy / Nginx<br/>(proxy_buffering off)"]
+  UI["CloudPulse UI (:5173)<br/>AWS Command Center"] -->|"REST /api/* & SSE"| PROXY["Vite Proxy / Nginx<br/>(proxy_buffering off)"]
   PROXY --> API["Express Server (:4000)<br/>backend/server.js"]
   API --> CREDS["awsCredentials.js<br/>AWS SDK defaultProvider() + STS"]
   API --> REG["pluginRegistry.js<br/>Auto-loads backend/plugins/*.js"]
   API --> COST["costService.js<br/>1-Hr Cache + Excl. Credits"]
-  API --> AI["aiAdvisor.js + learningCenter.js<br/>FinOps AI & AWS-Only LLM Tutor"]
+  API --> AI["aiAdvisor.js<br/>FinOps AI"]
   API --> SSE["sseEmitter.js<br/>/api/events & /api/stream"]
   REG --> EC2["ec2.js (Start/Stop/Reboot)"]
   REG --> S3["s3.js (Buckets + Tags)"]
@@ -118,7 +116,6 @@ flowchart LR
 │   │   ├── costService.js       # Cost Explorer wrapper (us-east-1) + 1-hour memory/disk TTL cache
 │   │   ├── demoData.js          # Realistic Predixion AI multi-product demo resources & MTD spend
 │   │   ├── exportFormatter.js   # RFC 4180 CSV + product & cost summary formatter
-│   │   ├── learningCenter.js    # Curated AWS library search + API-key-gated AWS-only LLM tutor
 │   │   ├── pluginRegistry.js    # Auto-discovers backend/plugins/*.js and runs ProductClassifier
 │   │   ├── pricingEstimator.js  # Attaches estimatedHourlyUsd, estimatedMonthlyUsd (EC2/RDS/S3/Lambda/ECS/ELB/NAT)
 │   │   ├── productClassifier.js # Priority rule classifier & product cost portfolio aggregator
@@ -151,7 +148,6 @@ flowchart LR
         └── components/
             ├── ActionModal.jsx      # Start/Stop/Reboot confirmation + typed Prod Guard
             ├── AiInsightsPanel.jsx  # Savings Radar + Interactive CloudPulse AI Copilot
-            ├── AwsLearningCenter.jsx # Searchable AWS guides + .env-key-gated AWS-Only LLM Chatbot
             ├── CommandPalette.jsx   # Global Ctrl+K / Cmd+K quick-jump & action launcher
             ├── CostCharts.jsx       # Daily/Cumulative/AI Forecast + Donut + Fleet & Anomaly Radar
             ├── EventStream.jsx      # Filterable live SSE event feed (All/Transitions/Syncs)
@@ -203,16 +199,6 @@ Follow these exact steps in order so CloudPulse runs cleanly on **any new laptop
 ### Step 3: Choose Operating Mode (Demo vs. Live AWS) & Optional LLM Key
 1. **Instant Preview (`DEMO_MODE=true` — Default):** Zero AWS account or credentials needed. Simulated EC2, S3, RDS, Lambda, and Cost Explorer telemetry works out of the box.
 2. **Connect Live AWS (`DEMO_MODE=false`):** Edit `.env` to set `DEMO_MODE=false`, `AWS_REGION=ap-south-1` (your primary region), `AWS_REGIONS=ap-south-1,us-east-1,us-west-2,eu-west-1`, and follow [Section 4](#4-aws-credentials-sso--least-privilege-iam-policy) for SSO login or temporary keys.
-3. **Unlock the AWS Learning Center LLM Chatbot (Optional):**
-   - Local **AWS Reference Search** always works offline at \$0.
-   - The **AWS-Only LLM Chatbot** activates **ONLY when an LLM API key is set in `.env`** (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or `LLM_API_KEY`):
-     ```dotenv
-     # Add ONE real key in root .env (leave commented to keep chatbot locked):
-     OPENAI_API_KEY=sk-proj-...
-     # ANTHROPIC_API_KEY=sk-ant-...
-     # GEMINI_API_KEY=AIza...
-     ```
-   - You can add/edit the key anytime and click **`Re-check .env Key`** inside the **AWS Learning Center** UI (no full restart needed!).
 
 ### Step 4: Install Dependencies & Clear Occupied Ports
 - **Install all workspaces (root, `backend/`, `frontend/`):**
@@ -380,12 +366,11 @@ The backend **never accepts or stores hardcoded AWS access keys in code**. [`bac
 | `COST_EXCLUDE_CREDITS` | `true` | Excludes `RECORD_TYPE` `Credit` & `Refund` by default so gross workload usage is visible. |
 | `MONTHLY_BUDGET_USD` | *(auto)* | Optional monthly budget threshold for the KPI Forecast progress bar. |
 | `LLM_ENABLED` | `false` | Set `true` to route FinOps Copilot (`/api/ai/ask`) through an external LLM instead of the \$0 statistical engine. |
-| `LLM_PROVIDER` | `builtin` | `builtin`, `openai`, `anthropic`, `gemini`, or `bedrock` (also selects preferred provider in Learning Center). |
-| `OPENAI_API_KEY` / `OPENAI_MODEL` / `OPENAI_BASE_URL` | *(unset)* | Unlocks AWS Learning Center LLM & optional OpenAI FinOps Copilot (default model `gpt-4o-mini`). |
-| `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | *(unset)* | Unlocks AWS Learning Center LLM & optional Anthropic Copilot (default `claude-3-5-sonnet-latest`). |
-| `GEMINI_API_KEY` / `GEMINI_MODEL` | *(unset)* | Google Gemini key (`GOOGLE_API_KEY` alias supported) unlocking AWS Learning Center LLM (default `gemini-2.5-flash`). |
+| `LLM_PROVIDER` | `builtin` | `builtin`, `openai`, `anthropic`, `gemini`, or `bedrock`. |
+| `OPENAI_API_KEY` / `OPENAI_MODEL` / `OPENAI_BASE_URL` | *(unset)* | Optional OpenAI FinOps Copilot (default model `gpt-4o-mini`). |
+| `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | *(unset)* | Optional Anthropic Copilot (default `claude-3-5-sonnet-latest`). |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | *(unset)* | Google Gemini key (`GOOGLE_API_KEY` alias supported) (default `gemini-2.5-flash`). |
 | `LLM_API_KEY` / `LLM_MODEL` / `LLM_BASE_URL` | *(unset)* | Generic LLM API key auto-detecting `sk-ant-*` (Anthropic), `AIza*` (Gemini), or OpenAI-compatible endpoints. |
-| `LEARNING_CENTER_LLM_ENABLED` | *(auto)* | Automatically `true` whenever a valid LLM API key exists in `.env`; set `false` to lock chatbot explicitly. |
 | `BEDROCK_MODEL_ID` | *(unset)* | Target model ID when configuring Amazon Bedrock adapter. |
 | `VITE_API_BASE_URL` | `""` | Leave empty in local dev/Docker so relative `/api` paths use Vite/Nginx proxy. |
 
@@ -404,10 +389,6 @@ The backend **never accepts or stores hardcoded AWS access keys in code**. [`bac
 | `GET /api/costs` | Query `?forceRefresh=true&excludeCredits=true\|false`. | Calls Cost Explorer in **`us-east-1`**; caches `gross` and `net` separately for `COST_CACHE_TTL_SECONDS`. |
 | `GET /api/insights` | Query `?regions=...&excludeCredits=true\|false`. | Returns `forecastSeries` (actual + future dotted trajectory + confidence bounds), `anomalies`, `recommendations`, `savingsOpportunityUsd`, `burnPattern`, `llmStatus`. |
 | `POST /api/ai/ask` | Body: `{ "prompt": "...", "regions": [...], "excludeCredits": true }`. | Grounded in live inventory & Cost Explorer metrics; falls back gracefully to deterministic FinOps engine. |
-| `GET /api/learning/status` | Returns AWS Learning Center LLM key lock state, active provider/model, and supported `.env` vars. | `enabled: false, requiresApiKey: true` when no LLM key is in `.env`. |
-| `POST /api/learning/reload-env` | Re-reads LLM key variables from root `.env` live without restarting Node. | Updates `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `LLM_API_KEY` in-process. |
-| `GET /api/learning/topics` | Query `?q=...&category=...`. | Searches 14+ curated AWS & FinOps guides locally at \$0 regardless of LLM key status. |
-| `POST /api/learning/ask` | Body: `{ "prompt": "...", "history": [...] }`. | Returns **503 `LLM_API_KEY_REQUIRED`** without a `.env` key; answers strictly AWS-only doubts via live LLM when unlocked. |
 | `POST /api/mode` | Body: `{ "demoMode": true \| false }`. | Validates live credentials via `STS GetCallerIdentity` before allowing `demoMode: false`; emits SSE `mode:changed`. |
 | `GET /api/export` | Query `?format=csv\|json&regions=...&services=...&status=...&search=...`. | Streams downloadable RFC 4180 CSV (with cost summary footer) or JSON snapshot. |
 | `GET /api/events` & `GET /api/stream` | Server-Sent Events (SSE) real-time stream. | Events: `connected`, `resource:updated`, `inventory:synced`, `mode:changed`, `heartbeat` (15s). |
@@ -463,15 +444,10 @@ The backend **never accepts or stores hardcoded AWS access keys in code**. [`bac
 
 ---
 
-## 8. Frontend Command Center, AWS Branding & Learning Center Guide
+## 8. Frontend Command Center & AWS Branding Guide
 
-- **Top Command Bar (`HeaderBar.jsx`):** Prominent **`CloudPulse [AWS] [Predixion AI]`** (`cloudpulse-org`) branding with AWS Squid Ink (`#252F3E`) & AWS Orange (`#FF9900`) pulse-smile emblem, **Account / Environment Scope** switcher, **Region Multi-Select**, **`Ctrl+K` Command Palette**, **`Live • Updated Xs ago`** pulsing SSE badge, **AI FinOps** quick jump, **Demo / Live AWS** toggle, **Refresh**, **Export (CSV/JSON)**, and the **AWS Command Center / AWS Learning Center** navigation strip.
+- **Top Command Bar (`HeaderBar.jsx`):** Prominent **`CloudPulse [AWS] [Predixion AI]`** (`cloudpulse-org`) branding with AWS Squid Ink (`#252F3E`) & AWS Orange (`#FF9900`) pulse-smile emblem, **Account / Environment Scope** switcher, **Region Multi-Select**, **`Ctrl+K` Command Palette**, **`Live • Updated Xs ago`** pulsing SSE badge, **AI FinOps** quick jump, **Demo / Live AWS** toggle, **Refresh**, **Export (CSV/JSON)**.
 - **Product Portfolio Bento Cards (`ProductPortfolioCards.jsx`):** 4 click-to-focus cards for **`LeadX`** (Indigo), **`Kollect`** (Cyan), **`Voiz`** (Violet), and **`Extras`** (Amber) displaying MTD spend, projected monthly run-rate, % org share, service breakdown badges, and pulsing live running counts. Clicking any card filters the analytics charts and resource table to that product.
-- **AWS Learning Center (`AwsLearningCenter.jsx`):**
-  - **AWS Reference & Search Library (Always Available):** Live keyword & category search (`Compute & Containers`, `Storage & Databases`, `FinOps & Billing`, `Security & IAM`, `AI & SDK`) across 14 structured AWS guides with key takeaways, FinOps optimization tips, copy-ready AWS CLI snippets, and official AWS Documentation links.
-  - **AWS-Only LLM Doubts Chatbot (Strict Env Key + AWS Scope):**
-    - Displays a locked `.env` setup banner when no LLM API key exists (zero fake/canned chat answers).
-    - Once `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or `LLM_API_KEY` is added to `.env` (and verified via **Re-check .env Key**), unlocks multi-turn Markdown/code Q&A strictly scoped to AWS and blocks non-AWS questions with an **AWS-Only Guardrail** notice.
 - **KPI Bento Strip & Usage vs. Future Strip:**
   - **Used Till Date (MTD):** Total MTD spend, DoD % change, 14-day sparkline, active billing mode (`Gross Usage` vs `Net After Credits`), and cache TTL status + Force Refresh button.
   - **Forecasted EOM Spend:** Projected month-end bill, monthly budget pacing bar, and remaining-days future estimate (`+$... (Xd left)`).
@@ -554,8 +530,6 @@ The section below captures the historical 6-month billing baseline for **Predixi
 | First `/api/health` request hangs 60s on Windows | Node 22 dual-stack IPv6 lookup timeout against AWS STS/SSO. | Fixed in `backend/server.js` via `dns.setDefaultResultOrder('ipv4first')` + background credential warmup. |
 | Cost Explorer shows `$0.00` or `-$68.35` instead of actual spend | Credits/Refunds offset gross usage when `RECORD_TYPE` isn't filtered. | Keep `COST_EXCLUDE_CREDITS=true` (or click **Excl. Credits** in the chart header). |
 | `403` / `503` on `/api/costs` | Cost Explorer not activated or Control Tower member account lacks Linked Account access. | Enable Cost Explorer in `us-east-1` Console and enable Linked Account access in the Organizations Management Account. |
-| `AWS Learning Center` Chatbot shows **Locked** (`503 LLM_API_KEY_REQUIRED`) | No valid `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or `LLM_API_KEY` in `.env` (or placeholder string left in). | Paste one real key in root `.env` (no quotes needed) and click **Re-check .env Key** inside the Learning Center UI. |
-| Chatbot refuses a question with **AWS-Only Guardrail** | Non-AWS topic or missing AWS context (`learningCenter.js` enforces strict AWS-only scope). | Ask questions referencing AWS services, CLI, IAM, networking, or FinOps costs (or continue inside an active AWS thread). |
 | `EADDRINUSE` on port `4000` or `5173` | Previous backend or Vite dev server process is still listening. | Windows: `Get-NetTCPConnection -LocalPort 4000,5173` + `Stop-Process -Id <PID> -Force`; macOS/Linux: `lsof -ti:4000,5173 \| xargs kill -9`. |
 | `npm test` fails on Windows sandbox with `EPERM` or network errors | Offline sandbox blocks `npm install` & host network; OneDrive locks `.git/index.lock`. | Run `npm run setup` and `git commit`/`git push` with network/host access; run `npm test` & `npm run build` locally. |
 
@@ -693,8 +667,7 @@ Read DOCUMENTATION.md and inspect package.json, backend/server.js, backend/core/
 Help me get CloudPulse running locally on this machine without bottlenecks:
 1. Check Node.js (v18+/v22+), resolve free ports (4000 & 5173), install dependencies (`npm run setup`), and create `.env` from `.env.example` if missing.
 2. Check if I want Demo Mode (`DEMO_MODE=true`) or Live AWS Mode (`DEMO_MODE=false` with local AWS SSO/credentials—never hardcode keys, and remember AWS_PROFILE skips AWS_ACCESS_KEY_ID env vars).
-3. Ask if I want to unlock the AWS Learning Center Chatbot by setting `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GEMINI_API_KEY` in `.env`.
-4. Run `npm test` and `npm run build`, then start `npm run dev` and verify `http://127.0.0.1:5173/`, `http://127.0.0.1:4000/api/health`, Command Center, and AWS Learning Center work with zero errors.
+3. Run `npm test` and `npm run build`, then start `npm run dev` and verify `http://127.0.0.1:5173/`, `http://127.0.0.1:4000/api/health`, and Command Center work with zero errors.
 ```
 
 ### B. IDE Prompt to Add a New AWS Service Plugin (e.g., ECS, ElastiCache, or Bedrock)
@@ -709,7 +682,7 @@ Using the plugin adapter contract in backend/core/pluginRegistry.js and existing
 ### C. AWS Console Assistant Prompt — New Account Discovery & `.env` Generator
 Paste this into **Amazon Q / AWS Console Assistant** when onboarding any new AWS account:
 ```text
-You are helping me configure and verify my AWS account to connect CloudPulse, a local Node.js AWS SDK v3 Resource, FinOps & Learning Center (no hardcoded keys).
+You are helping me configure and verify my AWS account to connect CloudPulse, a local Node.js AWS SDK v3 Resource & FinOps dashboard (no hardcoded keys).
 Please inspect my AWS environment and return:
 1. Identity & Credential Chain: Run `sts:GetCallerIdentity` to confirm Account ID, Principal ARN, and auth method (SSO / IAM Role / User). Suggest the matching `AWS_PROFILE` name.
 2. Active Regions: Run `ec2:DescribeRegions` and scan EC2, RDS, Lambda, and S3 to return a comma-separated `AWS_REGIONS=...` list of non-empty regions and primary `AWS_REGION=...`.

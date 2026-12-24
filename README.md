@@ -1,6 +1,6 @@
-# `CloudPulse` (`cloudpulse-org`) — Predixion AI Product-Centric AWS Resource, FinOps & Learning Center
+# `CloudPulse` (`cloudpulse-org`) — Predixion AI Product-Centric AWS Resource, & FinOps Dashboard
 
-A plug-and-play **Product-Centric AWS Resource, FinOps & Learning Command Center** built for **Predixion AI** with **Node.js 22 (Express + AWS SDK v3)** and **React 18 (Vite + Tailwind CSS + Recharts)**. Automatically discovers AWS infrastructure (`EC2`, `ECS`, `RDS`, `S3`, `Lambda`, `ELB`, `NAT Gateway`, `ElastiCache`, `DynamoDB`, `EBS`, `Bedrock AgentCore`, `CodePipeline`), classifies resources and spend into **`LEADX`**, **`VOIZ`**, **`KOLLECT`**, and **`EXTRAS`** (with one-click **Reassign Product Tag**), streams real-time SSE updates, runs predictive FinOps forecasting, and includes an API-key-gated **AWS Learning Center**.
+A plug-and-play **Product-Centric AWS Resource, FinOps Command Center** built for **Predixion AI** with **Node.js 22 (Express + AWS SDK v3)** and **React 18 (Vite + Tailwind CSS + Recharts)**. Automatically discovers AWS infrastructure (`EC2`, `ECS`, `RDS`, `S3`, `Lambda`, `ELB`, `NAT Gateway`, `ElastiCache`, `DynamoDB`, `EBS`, `Bedrock AgentCore`, `CodePipeline`), classifies resources and spend into **`LEADX`**, **`VOIZ`**, **`KOLLECT`**, and **`EXTRAS`** (with one-click **Reassign Product Tag**), streams real-time SSE updates, and runs predictive FinOps forecasting.
 
 > **Complete Engineering Manual & PDF:** See [`DOCUMENTATION.md`](./DOCUMENTATION.md) and [`CloudPulse-AWS-Documentation.pdf`](./CloudPulse-AWS-Documentation.pdf) for the full Plain-English Non-Technical Guide, system architecture, [`backend/config/product-rules.json`](./backend/config/product-rules.json) classification rules, REST/SSE reference, terminology glossary, **AWS Cost Analysis (May–Oct 2026)**, troubleshooting runbook, and production cloud deployment guide.
 
@@ -14,7 +14,7 @@ A plug-and-play **Product-Centric AWS Resource, FinOps & Learning Command Center
   2. **Scans running cloud infrastructure** across regions (`EC2`, `ECS` containers, `RDS` & `DynamoDB` databases, `S3` & `EBS` storage, `Bedrock` AI agents, `ElastiCache`, `ELB` load balancers, `NAT` gateways, and `CodePipeline`).
   3. **Sorts every asset into `LEADX`, `VOIZ`, `KOLLECT`, or `EXTRAS`** using AWS tags first, then resource naming conventions, with a **1-click dropdown** to reassign shared items.
   4. **Tracks & forecasts monthly spend** while caching AWS billing API calls for **1 hour** (preventing repeated AWS billing query fees) and streaming live updates via the green **`● Live`** status pill.
-- **What users see on screen:** Top **`LEADX` / `VOIZ` / `KOLLECT` / `EXTRAS`** focus cards, KPI spend/budget totals, daily product charts + AI FinOps recommendations, searchable inventory (`Ctrl+K`) with safe Start/Stop/Reboot & CSV/JSON export, and an **AWS Learning Center** Q&A assistant.
+- **What users see on screen:** Top **`LEADX` / `VOIZ` / `KOLLECT` / `EXTRAS`** focus cards, KPI spend/budget totals, daily product charts + AI FinOps recommendations, searchable inventory (`Ctrl+K`) with safe Start/Stop/Reboot & CSV/JSON export.
 
 ---
 
@@ -28,8 +28,7 @@ Help me configure and run CloudPulse locally on this machine against my Live AWS
 1. Verify Node.js (v18+/v22+), npm (9+), and AWS CLI v2 (`aws --version`). On Windows PowerShell, refresh PATH if newly installed tools are not recognized yet.
 2. Check if `~/.aws/config` already has an SSO profile or walk me through `aws configure sso` + `aws sso login --profile <MY_PROFILE>` and verify identity with `aws sts get-caller-identity --profile <MY_PROFILE>`. Never hardcode keys in source files.
 3. Create `.env` from `.env.example` (using `Copy-Item` on Windows or `cp` on macOS/Linux) and set `DEMO_MODE=false`, `AWS_REGION`, `AWS_REGIONS`, `AWS_PROFILE=<MY_PROFILE>`, `COST_CACHE_TTL_SECONDS=3600`, `COST_EXCLUDE_CREDITS=true` (and remind me to comment out `AWS_PROFILE` only if using raw `AWS_ACCESS_KEY_ID` env vars).
-4. Ask if I want to unlock the AWS Learning Center Chatbot by adding `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GEMINI_API_KEY` to `.env`.
-5. Free ports `4000` and `5173` if occupied, run `npm run setup`, `npm test`, and `npm run build`, then start `npm run dev` and confirm `http://127.0.0.1:5173/` and `http://127.0.0.1:4000/api/health` work cleanly with zero errors.
+4. Free ports `4000` and `5173` if occupied, run `npm run setup`, `npm test`, and `npm run build`, then start `npm run dev` and confirm `http://127.0.0.1:5173/` and `http://127.0.0.1:4000/api/health` work cleanly with zero errors.
 ```
 
 ---
@@ -106,7 +105,7 @@ AWS_PROFILE=AWSAdministratorAccess-663345616667
 COST_CACHE_TTL_SECONDS=3600
 COST_EXCLUDE_CREDITS=true
 
-# Optional: Add ONE real LLM API key below to unlock the AWS Learning Center Chatbot
+# Optional: Add ONE real LLM API key below for the AI FinOps assistant
 LLM_ENABLED=false
 LLM_PROVIDER=builtin
 # OPENAI_API_KEY=sk-proj-...
@@ -173,14 +172,6 @@ Configured in [`backend/config/product-rules.json`](./backend/config/product-rul
 2. **Core Product AWS Tags:** `Product`, `Project`, `App`, `Application`, `CostCenter`, `Service`, `Role`, or `Workload` (case-insensitive, evaluated across core products before `EXTRAS` so shared platform tags never mask product tags/names).
 3. **Resource Naming Prefixes & Keywords:** `leadx-*` / `predixion-leadx*` → **LEADX**, `voiz-*` / `livekit*` → **VOIZ**, `kollect-*` / `collections*` → **KOLLECT**.
 4. **Fallback (`EXTRAS`):** Shared NAT Gateways, staging/dev, or untagged infrastructure group under **EXTRAS** with inline 1-click reassignment.
-
----
-
-## Unlocking the AWS Learning Center Chatbot
-
-Inside CloudPulse, click **`AWS Learning Center`** in the header (or press `Ctrl+K` → **Open AWS Learning Center**):
-- **AWS Reference & Search Library:** Works locally at `$0` with zero keys (14 curated AWS architecture, CLI & FinOps guides).
-- **AWS-Only LLM Doubts Chatbot:** Answers doubts **only through a live LLM** once one key is configured in root `.env` (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_API_KEY`, or `LLM_API_KEY`), enforcing strict AWS-only guardrails. After saving `.env`, click **Re-check `.env` Key** right in the UI.
 
 ---
 

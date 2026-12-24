@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 
-import { fetchCostToCollect } from '../api/client.js';
+import { fetchCostToCollect, peekCostToCollect } from '../api/client.js';
 import Section from './Section.jsx';
 import BestPerformers, { SourceCosts } from './BestPerformers.jsx';
 
@@ -22,16 +22,18 @@ function Tile({ label, value, sub, cls = 'text-[#022440]' }) {
 
 /** Cost to collect for one client: rupees spent per ₹100 collected, payout and margin, in total and per DPD bucket. */
 export default function CostToCollect({ clientId, from, to }) {
-  const [state, setState] = useState({ loading: true });
+  const kept = () => { const data = peekCostToCollect(clientId, { from, to }); return data ? { data } : { loading: true }; };
+  const [state, setState] = useState(kept);
   const [countZeroTouch, setCountZeroTouch] = useState(true);
 
   useEffect(() => {
     let live = true;
-    setState({ loading: true });
+    setState(kept());
     fetchCostToCollect(clientId, { from, to })
       .then((data) => live && setState({ data }))
       .catch((e) => live && setState({ error: e.message }));
     return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId, from, to]);
 
   if (state.loading) return <p className="text-xs text-zinc-400">Loading cost to collect…</p>;

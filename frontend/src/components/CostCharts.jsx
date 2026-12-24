@@ -138,6 +138,7 @@ function TimelineTooltip({ active, payload, chartView }) {
 }
 
 export default function CostCharts({
+  awsError = null,
   costs,
   billing = null,
   insights,
@@ -513,7 +514,7 @@ export default function CostCharts({
               </ResponsiveContainer>
             ) : (
               <div className="flex h-full items-center justify-center text-xs text-zinc-400">
-                Loading cost timeline...
+                {awsError ? 'AWS could not be read. See the notice at the top of the page.' : 'Loading cost timeline...'}
               </div>
             )}
           </div>
@@ -719,7 +720,7 @@ export default function CostCharts({
 
           {billingMonths.length === 0 ? (
             <div className="cp-subcard rounded-lg p-4 text-xs text-zinc-400">
-              Loading billing &amp; AWS credit records...
+              {awsError ? 'AWS could not be read. See the notice at the top of the page.' : 'Loading billing & AWS credit records...'}
             </div>
           ) : (
             <div className="cp-subcard overflow-hidden rounded-lg">

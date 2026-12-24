@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 
-import { fetchClients } from '../api/client.js';
+import { fetchClients, peekClients } from '../api/client.js';
 import CostToCollect from './CostToCollect.jsx';
 import DateRange, { todayIst } from './DateRange.jsx';
 import { timeAgo } from '../utils/timeAgo.js';
@@ -744,8 +744,8 @@ function AuditDrawer({ mode, data, onClose }) {
  */
 const ddMonYyyy = (iso) => `${iso.slice(8, 10)}-${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(iso.slice(5, 7)) - 1]}-${iso.slice(0, 4)}`;
 
-export default function ClientBurnPanel({ demoMode, month, date = null, dateTo = null, onRange }) {
-  const [data, setData] = useState(null);
+export default function ClientBurnPanel({ demoMode, month, date = null, dateTo = null, onRange, onOpenClient = null }) {
+  const [data, setData] = useState(() => peekClients({ month, date, to: dateTo }));
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState(null);
@@ -767,7 +767,7 @@ export default function ClientBurnPanel({ demoMode, month, date = null, dateTo =
   );
 
   useEffect(() => {
-    setData(null);
+    setData(peekClients({ month, date, to: dateTo }));
   }, [month, date, dateTo]);
 
   useEffect(() => {
@@ -792,7 +792,7 @@ export default function ClientBurnPanel({ demoMode, month, date = null, dateTo =
             Clients Burn
           </h2>
           <span className="text-xs text-zinc-400">
-            {date ? (dateTo ? `${ddMonYyyy(date)} to ${ddMonYyyy(dateTo)}` : `${ddMonYyyy(date)} (one day)`) : monthLabel(month)} · Tap any client card to inspect services, margins &amp; campaigns
+            {date ? (dateTo ? `${ddMonYyyy(date)} to ${ddMonYyyy(dateTo)}` : `${ddMonYyyy(date)} (one day)`) : monthLabel(month)} · Tap a card for its costs and campaigns
           </span>
         </div>
 
@@ -900,7 +900,7 @@ export default function ClientBurnPanel({ demoMode, month, date = null, dateTo =
                 b={b}
                 total={total}
                 selected={selectedClientId === b.id}
-                onSelect={() => setSelectedClientId(b.id)}
+                onSelect={() => (onOpenClient && b.kind === 'client' ? onOpenClient(b.id, range) : setSelectedClientId(b.id))}
               />
             ))}
           </div>

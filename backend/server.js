@@ -17,7 +17,6 @@ import { mockStore as defaultMockStore } from './core/demoData.js';
 import { pluginRegistry as defaultPluginRegistry } from './core/pluginRegistry.js';
 import { formatResourcesCsv } from './core/exportFormatter.js';
 import { buildFinOpsInsights, answerFinOpsQuestion } from './core/aiAdvisor.js';
-import { defaultLearningService } from './core/learningCenter.js';
 import { defaultProductClassifier } from './core/productClassifier.js';
 import { enrichResourceWithCost } from './core/pricingEstimator.js';
 import { applyLiveAwsProductTag } from './core/awsTagUpdater.js';
@@ -159,7 +158,6 @@ export async function createApp({
   sseEmitter = defaultSseEmitter,
   mockStore = defaultMockStore,
   credentialDetector = detectAwsCredentials,
-  learningService = defaultLearningService,
   productClassifier = defaultProductClassifier,
   vendorRegistry = defaultVendorRegistry,
   vendorStore = defaultVendorStore,
@@ -345,7 +343,6 @@ export async function createApp({
       defaultRegions: activeDefaultRegions,
       availableRegions: Array.from(new Set([...activeDefaultRegions, ...DEFAULT_REGIONS])),
       sseClients: sseEmitter.getClientCount(),
-      learningCenterLlm: learningService.getStatus(),
       snapshots: await snapshotStore.summary(),
       setup: setupReport(process.env, { credentialsOk: Boolean(credentials?.detected), clientsSource: loadClientConfig().source }),
       timestamp: new Date().toISOString(),
@@ -732,70 +729,6 @@ export async function createApp({
       const reply = await answerFinOpsQuestion({ prompt, resources, costData });
       res.json(reply);
     } catch (err) {
-      next(err);
-    }
-  });
-
-  app.get('/api/learning/status', (_req, res) => {
-    res.json(learningService.getStatus());
-  });
-
-  app.post('/api/learning/reload-env', (_req, res) => {
-    if (learningService === defaultLearningService && fs.existsSync(rootEnv)) {
-      const parsed = dotenv.parse(fs.readFileSync(rootEnv, 'utf8'));
-      const llmKeys = [
-        'OPENAI_API_KEY',
-        'OPENAI_MODEL',
-        'OPENAI_BASE_URL',
-        'ANTHROPIC_API_KEY',
-        'ANTHROPIC_MODEL',
-        'GEMINI_API_KEY',
-        'GOOGLE_API_KEY',
-        'GEMINI_MODEL',
-        'LLM_API_KEY',
-        'LLM_BASE_URL',
-        'LLM_MODEL',
-        'LLM_PROVIDER',
-        'LLM_ENABLED',
-        'LEARNING_CENTER_LLM_ENABLED',
-      ];
-      for (const key of llmKeys) {
-        if (parsed[key] !== undefined && parsed[key] !== '') {
-          process.env[key] = parsed[key];
-        } else {
-          delete process.env[key];
-        }
-      }
-    }
-    res.json(learningService.getStatus());
-  });
-
-  app.get('/api/learning/topics', (req, res) => {
-    const result = learningService.listTopics({
-      q: req.query.q || '',
-      category: req.query.category || 'all',
-    });
-    res.json({
-      ...result,
-      llmStatus: learningService.getStatus(),
-    });
-  });
-
-  app.post('/api/learning/ask', async (req, res, next) => {
-    try {
-      const prompt = req.body?.prompt;
-      const history = req.body?.history || [];
-      const reply = await learningService.ask({ prompt, history });
-      res.json(reply);
-    } catch (err) {
-      if (err.requiresApiKey) {
-        return res.status(err.statusCode || 503).json({
-          error: err.message,
-          code: err.code || 'LLM_API_KEY_REQUIRED',
-          requiresApiKey: true,
-          llmStatus: err.status || learningService.getStatus(),
-        });
-      }
       next(err);
     }
   });

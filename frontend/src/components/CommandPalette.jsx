@@ -10,7 +10,6 @@ import {
   FlaskConical,
   ShieldCheck,
   Sparkles,
-  GraduationCap,
   X,
   ArrowRight,
 } from 'lucide-react';
@@ -33,7 +32,6 @@ export default function CommandPalette({
   onRefresh,
   onExport,
   onJumpToAi,
-  onOpenLearningCenter,
   onSelectProduct,
 }) {
   const [query, setQuery] = useState('');
@@ -55,13 +53,6 @@ export default function CommandPalette({
 
   const quickCommands = useMemo(
     () => [
-      {
-        id: 'cmd-learning',
-        label: 'Open AWS Learning Center (Search & AWS-Only LLM Tutor)',
-        hint: 'Search AWS concepts & ask doubts powered by .env LLM API key',
-        icon: GraduationCap,
-        run: () => onOpenLearningCenter?.(),
-      },
       {
         id: 'cmd-ai',
         label: 'Open AI FinOps Predictor & Copilot',
@@ -98,7 +89,7 @@ export default function CommandPalette({
         run: () => onExport('json'),
       },
     ],
-    [demoMode, onJumpToAi, onOpenLearningCenter, onRefresh, onToggleMode, onExport]
+    [demoMode, onJumpToAi, onRefresh, onToggleMode, onExport]
   );
 
   const matchingResources = useMemo(() => {
