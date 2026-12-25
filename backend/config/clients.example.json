@@ -27,7 +27,7 @@
       "via": "voiz"
     }
   },
-  "_awsClientTagsNote": "An AWS resource whose tags or name contain a client id (or an alias here) is charged only to that client.",
+  "_awsClientTagsNote": "An AWS resource whose owner tags (client, project, service, product, app...) or name contain a client id (or an alias here) is charged only to that client.",
   "awsClientTags": {
     "<other word used in AWS tags or names>": "client-a"
   },

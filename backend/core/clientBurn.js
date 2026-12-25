@@ -39,22 +39,25 @@ function voizClientId(cfg, org) {
   return hit ? hit.id : null;
 }
 
+/** Tags that say who or what a resource is for. Others do not: Schedule=acme-midnight is a timetable, not an owner. */
+const OWNER_TAGS = new Set(['client', 'customer', 'tenant', 'lender', 'project', 'service', 'product', 'app', 'application', 'costcenter', 'businessunit']);
+
 /**
  * The one client an AWS resource belongs to, or null when it is shared. A client's id (or an alias in
- * config.awsClientTags, { alias: clientId }) must appear as a whole word, first in the resource's tags, then in its
+ * config.awsClientTags, { alias: clientId }) must appear as a whole word, first in the resource's owner tags, then in its
  * name: "acme-collections-db" is client acme's. Tags or a name that mention two clients mean shared, so null.
  */
 export function clientOfResource(cfg, r) {
   const terms = new Map((cfg?.clients || []).map((c) => [String(c.id).toLowerCase(), c.id]));
   for (const [alias, id] of Object.entries(cfg?.awsClientTags || {})) terms.set(alias.toLowerCase(), id);
   const clientsIn = (text) => new Set(String(text || '').toLowerCase().split(/[^a-z0-9]+/).map((w) => terms.get(w)).filter(Boolean));
-  const inTags = clientsIn(Object.entries(r?.tags || {}).filter(([k]) => k.toLowerCase() !== 'name').map(([, v]) => v).join(' '));
+  const inTags = clientsIn(Object.entries(r?.tags || {}).filter(([k]) => OWNER_TAGS.has(k.toLowerCase().replace(/[^a-z]/g, ''))).map(([, v]) => v).join(' '));
   const found = inTags.size ? inTags : clientsIn(`${r?.name || ''} ${r?.tags?.Name || ''}`);
   return found.size === 1 ? [...found][0] : null;
 }
 
 /** Name of the current AWS split rule. Saved day views made under another rule are rebuilt (analyticsRoutes needsReprice). */
-export const AWS_SPLIT_RULE = 'client-tag';
+export const AWS_SPLIT_RULE = 'client-owner-tag';
 
 /** The resource fields the client split needs, with the owning client worked out. Tags themselves are not passed on. */
 export function awsResourcesForSplit(cfg, resources) {

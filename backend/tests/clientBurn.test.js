@@ -379,7 +379,8 @@ test('an AWS resource belongs to a client only when its tags or name mention tha
   assert.equal(clientOfResource(cfg, { name: 'alpha-collections-db' }), 'alpha');
   assert.equal(clientOfResource(cfg, { name: 'db-1', tags: { Service: 'kollect - Beta collection db' } }), 'beta');
   assert.equal(clientOfResource(cfg, { name: 'alpha-db', tags: { Client: 'beta' } }), 'beta', 'a tag beats the name');
-  assert.equal(clientOfResource(cfg, { name: 'x', tags: { Owner: 'AlphaCorp' } }), 'alpha', 'alias');
+  assert.equal(clientOfResource(cfg, { name: 'x', tags: { 'Cost-Center': 'AlphaCorp' } }), 'alpha', 'alias');
+  assert.equal(clientOfResource(cfg, { name: 'vpn', tags: { Schedule: 'alpha-midnight', Project: 'shared' } }), null, 'a timetable tag is not an owner');
   assert.equal(clientOfResource(cfg, { name: 'x', tags: { Client: 'alpha,beta' } }), null, 'two clients = shared');
   assert.equal(clientOfResource(cfg, { name: 'alphabet-db' }), null, 'whole words only');
   assert.equal(clientOfResource(cfg, { name: 'kollect-v1-db-a', tags: { Product: 'Kollect' } }), null);
