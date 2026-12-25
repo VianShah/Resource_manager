@@ -24,7 +24,7 @@ import { getRecentDeployments } from './core/deploymentTracker.js';
 import { defaultVendorRegistry } from './core/vendorRegistry.js';
 import { defaultVendorStore } from './core/vendorStore.js';
 import { defaultSnapshotStore } from './core/snapshotStore.js';
-import { computeClientBurn, AWS_SPLIT_RULE, awsResourcesForSplit, awsSegments } from './core/clientBurn.js';
+import { computeClientBurn, voizClientId, AWS_SPLIT_RULE, awsResourcesForSplit, awsSegments } from './core/clientBurn.js';
 import { loadClientConfig } from './core/clientConfig.js';
 import { vobizByNumber, vobizDay } from './vendors/vobiz.js';
 import { sarvamDayAllocation, daysInRange, SARVAM_COST_RULE } from './vendors/sarvamvoice.js';
@@ -947,7 +947,7 @@ export async function createApp({
           let cachedVoiz = voizCache.get(cacheKey);
           if (stale(cachedVoiz)) {
             try {
-              voizCache.set(cacheKey, { at: Date.now(), data: await fetchVoizClients({ env: process.env, fetch: vendorRegistry.fetch, from: `${day}T00:00:00+05:30`, to: `${nextDay}T00:00:00+05:30` }) });
+              voizCache.set(cacheKey, { at: Date.now(), data: await fetchVoizClients({ env: process.env, fetch: vendorRegistry.fetch, from: `${day}T00:00:00+05:30`, to: `${nextDay}T00:00:00+05:30`, clientOf: (org) => voizClientId(configDay, org) }) });
             } catch (err) {
               voizCache.set(cacheKey, { at: Date.now(), data: { error: String(err.message || err).replace(/vzp_[A-Za-z0-9_-]+/g, 'vzp_…') } });
             }
@@ -1064,7 +1064,7 @@ export async function createApp({
         const cachedVoiz = voizCache.get(month);
         if (!cachedVoiz || forceRefresh || Date.now() - cachedVoiz.at > 10 * 60_000) {
           try {
-            voizCache.set(month, { at: Date.now(), data: await fetchVoizClients({ env: process.env, fetch: vendorRegistry.fetch, from: `${month}-01T00:00:00+05:30`, to: `${monthEnd}T00:00:00+05:30` }) });
+            voizCache.set(month, { at: Date.now(), data: await fetchVoizClients({ env: process.env, fetch: vendorRegistry.fetch, from: `${month}-01T00:00:00+05:30`, to: `${monthEnd}T00:00:00+05:30`, clientOf: (org) => voizClientId(config, org) }) });
           } catch (err) {
             voizCache.set(month, { at: Date.now(), data: { error: String(err.message || err).replace(/vzp_[A-Za-z0-9_-]+/g, 'vzp_…') } });
           }

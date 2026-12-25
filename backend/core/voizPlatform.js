@@ -69,11 +69,49 @@ export function isVoizConfigured(env) {
   return Boolean(env.VOIZ_PLATFORM_BASE_URL && env.VOIZ_PLATFORM_KEY);
 }
 
+const dayAfter = (d) => new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * VOIZ_CAMPAIGNS_ONLY: dates on which a client's Voiz figures show campaigns only, so calls made without a campaign
+ * are left out. "<client id>:<from>:<to>", IST days, both included; several separated by commas.
+ * Kept in the environment because client names must stay out of the public repo.
+ */
+export function campaignsOnlyDates(value) {
+  const rules = [];
+  const problems = [];
+  for (const part of String(value || '').split(',').map((x) => x.trim()).filter(Boolean)) {
+    const m = part.match(/^([^:\s]+):(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/);
+    if (m && m[2] <= m[3]) rules.push({ client: m[1], from: m[2], to: m[3] });
+    else problems.push('VOIZ_CAMPAIGNS_ONLY has an entry that cannot be read (expected client:YYYY-MM-DD:YYYY-MM-DD), so it was ignored.');
+  }
+  return { rules, problems };
+}
+
+/** What is left of a cost object after taking part of it away; null when no calls are left. */
+function minusCost(all, part) {
+  const less = (a, b) => (a === null || a === undefined ? null : Math.max(0, Math.round((a - (b || 0)) * 100) / 100));
+  const dials = less(all.dials, part.dials);
+  if (!dials) return null;
+  return {
+    dials,
+    answered: less(all.answered, part.answered),
+    connectedMin: less(all.connectedMin, part.connectedMin),
+    billedMin: less(all.billedMin, part.billedMin),
+    firstCallAt: null, // unknown: the first call may be one of those taken away
+    lastCallAt: all.lastCallAt,
+    vendors: Object.fromEntries(Object.entries(all.vendors).map(([k, v]) => [k, less(v, part.vendors?.[k])])),
+    vendorCostInr: less(all.vendorCostInr, part.vendorCostInr),
+    billedInr: less(all.billedInr, part.billedInr),
+  };
+}
+
 /**
  * Every Voiz client with its campaigns for [from, to). Two requests per client at most (list + detail).
- * @returns {{ clients: Array<{ orgId, name, plan, status, cost, campaigns: Array<{ id, name, status, cost }>, outsideCampaigns }>, problems: string[] }}
+ * `clientOf(org)` gives our client id for a Voiz org; it is needed for VOIZ_CAMPAIGNS_ONLY, whose calls are moved from
+ * outsideCampaigns to leftOut ({ from, to, cost }): not shown, but still there for splitting the real bills.
+ * @returns {{ clients: Array<{ orgId, name, plan, status, cost, campaigns: Array<{ id, name, status, cost }>, outsideCampaigns, leftOut }>, problems: string[] }}
  */
-export async function fetchVoizClients({ env, fetch, from, to }) {
+export async function fetchVoizClients({ env, fetch, from, to, clientOf = () => null }) {
   const base = String(env.VOIZ_PLATFORM_BASE_URL).replace(/\/$/, '');
   const headers = { Authorization: `Bearer ${env.VOIZ_PLATFORM_KEY}`, Accept: 'application/json' };
   const range = `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`; // encodes "+" as %2B
@@ -83,7 +121,8 @@ export async function fetchVoizClients({ env, fetch, from, to }) {
     if (!resp.ok) throw new Error(`Voiz platform API: HTTP ${resp.status}`);
     return resp.json();
   };
-  const problems = [];
+  const { rules, problems } = campaignsOnlyDates(env.VOIZ_CAMPAIGNS_ONLY);
+  const readOutside = (detail) => readCost(pick(detail, 'outsideCampaigns.cost', 'outside_campaigns.cost', 'callsOutsideCampaigns.cost', 'outsideCampaigns', 'outside_campaigns'));
   const list = listOf(await get(`/api/platform/clients?${range}`), 'clients', 'data', 'items');
   const clients = [];
   for (const c of list) {
@@ -103,7 +142,23 @@ export async function fetchVoizClients({ env, fetch, from, to }) {
       agentName: pick(k, 'agent.name') ?? null,
       cost: readCost(pick(k, 'cost')),
     }));
-    const outside = readCost(pick(detail, 'outsideCampaigns.cost', 'outside_campaigns.cost', 'callsOutsideCampaigns.cost', 'outsideCampaigns', 'outside_campaigns'));
+    let outside = readOutside(detail);
+    const leftOut = [];
+    const ourId = clientOf({ orgId, name: String(pick(c, 'name', 'orgName', 'organisationName') ?? orgId) });
+    for (const rule of rules.filter((r) => r.client === ourId)) {
+      const start = rule.from > from.slice(0, 10) ? rule.from : from.slice(0, 10);
+      const end = dayAfter(rule.to) < to.slice(0, 10) ? dayAfter(rule.to) : to.slice(0, 10); // not included
+      if (!outside?.dials || start >= end) continue;
+      try {
+        const whole = start === from.slice(0, 10) && end === to.slice(0, 10);
+        const part = whole ? outside : readOutside(await get(`/api/platform/clients/${encodeURIComponent(orgId)}?from=${encodeURIComponent(`${start}T00:00:00+05:30`)}&to=${encodeURIComponent(`${end}T00:00:00+05:30`)}`));
+        if (!part?.dials) continue;
+        leftOut.push({ from: start, to: new Date(Date.parse(`${end}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10), cost: part });
+        outside = minusCost(outside, part);
+      } catch (err) {
+        problems.push(`Voiz: calls without a campaign could not be left out for ${start} onwards (${err.message}), so they are still shown.`);
+      }
+    }
     const cost = readCost(pick(d, 'cost') || pick(c, 'cost'));
     // No cost object = no calls in the date range (e.g. a quiet day): not a problem, the org simply costs ₹0.
     clients.push({
@@ -114,6 +169,7 @@ export async function fetchVoizClients({ env, fetch, from, to }) {
       cost,
       campaigns,
       outsideCampaigns: outside,
+      leftOut,
     });
   }
   return { clients, problems };

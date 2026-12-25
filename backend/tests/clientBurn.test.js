@@ -433,3 +433,55 @@ test('product view: earlier days give nothing to a product that had not started'
   assert.deepEqual(s.historicalDailyProductSpend.map((d) => [d.Kollect, d.Voiz]), [[0, 10], [5, 5]]);
   assert.deepEqual(s.monthlyProductHistory.map((d) => [d.Kollect, d.Voiz]), [[0, 10], [5, 5]]);
 });
+
+test('VOIZ_CAMPAIGNS_ONLY: calls without a campaign leave Voiz cost, billed and profit; real bills do not move', async () => {
+  const { fetchVoizClients, campaignsOnlyDates } = await import('../core/voizPlatform.js');
+  const { voizClientId } = await import('../core/clientBurn.js');
+  assert.equal(campaignsOnlyDates('a:2026-12-01').problems.length, 1);
+  assert.equal(campaignsOnlyDates('').rules.length, 0);
+  const cost = (dials, billed, vendor) => ({
+    activity: { dials, answered: dials, connectedSec: 60 * dials, billedMinutes: dials },
+    vendors: { aws: { paise: vendor * 50 }, vobiz: { paise: vendor * 20 }, speech: { paise: vendor * 30 }, livekit: { paise: 0 } },
+    vendorPaise: vendor * 100, billedPaise: billed * 100,
+  });
+  // 5 calls a day without a campaign (cost 20, billed 10), plus one campaign of 100 calls (cost 200, billed 300).
+  const fetchImpl = async (url) => {
+    const u = new URL(String(url));
+    const days = (Date.parse(u.searchParams.get('to')) - Date.parse(u.searchParams.get('from'))) / 86_400_000;
+    const all = cost(100 + 5 * days, 300 + 10 * days, 200 + 20 * days);
+    const body = u.pathname.endsWith('/clients')
+      ? { clients: [{ id: 'org-a', name: 'Voiz A', cost: all }] }
+      : { client: { id: 'org-a', cost: all }, campaigns: [{ id: 'c1', name: 'Leads', cost: cost(100, 300, 200) }], outsideCampaigns: cost(5 * days, 10 * days, 20 * days) };
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const cfg = { ...config, voizOrgs: { 'org-a': 'a' } };
+  const run = async (from, to, rule) => {
+    const voiz = await fetchVoizClients({ env: { VOIZ_PLATFORM_BASE_URL: 'https://voiz.test', VOIZ_PLATFORM_KEY: 'vzp_test', VOIZ_CAMPAIGNS_ONLY: rule }, fetch: fetchImpl, from: `${from}T00:00:00+05:30`, to: `${to}T00:00:00+05:30`, clientOf: (org) => voizClientId(cfg, org) });
+    const r = computeClientBurn({ config: cfg, usdInr: 100, sarvam, vobiz, vobizNumbers, aws, voiz });
+    return { r, a: r.buckets.find((x) => x.id === 'a') };
+  };
+  const outside = (a) => a.campaigns.find((c) => c.id === 'outside');
+  const rule = 'a:2026-12-01:2026-12-25';
+
+  // Whole range inside the dates: campaigns only.
+  const plain = await run('2026-12-01', '2026-12-26', '');
+  const hidden = await run('2026-12-01', '2026-12-26', rule);
+  assert.equal(plain.a.voizCostInr, 700);
+  assert.equal(outside(plain.a).dials, 125);
+  assert.equal(outside(hidden.a), undefined);
+  assert.deepEqual([hidden.a.voizCostInr, hidden.a.revenueInr, hidden.a.marginInr], [200, 300, 100]);
+  assert.equal(hidden.a.voizNotes.length, 1);
+  // Every client's real total is the same with and without the setting.
+  const totals = (r) => r.buckets.map((x) => [x.id, x.grossInr]);
+  assert.deepEqual(totals(hidden.r), totals(plain.r));
+
+  // The month view runs past the end date: only 26 to 31 Dec are shown.
+  const month = await run('2026-12-01', '2027-01-01', rule);
+  assert.deepEqual([outside(month.a).dials, outside(month.a).costInr, outside(month.a).billedInr], [30, 120, 60]);
+  assert.deepEqual([month.a.voizCostInr, month.a.revenueInr], [320, 360]);
+
+  // Before, after, and other clients: untouched.
+  assert.equal(outside((await run('2026-11-20', '2026-12-01', rule)).a).dials, 55);
+  assert.equal(outside((await run('2026-12-26', '2026-12-28', rule)).a).dials, 10);
+  assert.equal(outside((await run('2026-12-01', '2026-12-26', 'b:2026-12-01:2026-12-25')).a).dials, 125);
+});

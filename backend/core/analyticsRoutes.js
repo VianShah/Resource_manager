@@ -287,6 +287,7 @@ export function mountAnalytics(app, { self, snapshotStore, vendorRegistry, now =
         kollect,
         notes: [
           ...notes,
+          ...(bucket.voizNotes || []),
           // Missing or still-loading data makes the total too low: say so on the page, never hide it.
           ...(burn.gaps || []),
           ...(kollect ? ['The Kollect section is a per-campaign estimate of what each communication cost, from Kollect\'s own records. It overlaps the Sarvam, Vobiz and Interakt lines in the client total, so do not add the two.'] : []),

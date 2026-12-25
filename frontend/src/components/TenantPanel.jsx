@@ -53,11 +53,14 @@ function VoizMoney({ voiz }) {
   );
 }
 
+/** Calls made without a campaign are listed with the campaigns but are not one, so they are not counted. */
+const campaignCount = (rows) => rows.filter((c) => c.id !== 'outside').length;
+
 /** Campaigns of one source, highest cost first. `billed` adds what the client was billed (Voiz only). */
 function CampaignTable({ id, title, rows, billed = false }) {
   if (!rows.length) return null;
   return (
-    <Section id={id} title={title} summary={`${rows.length} campaigns`}>
+    <Section id={id} title={title} summary={`${campaignCount(rows)} campaigns`}>
       <div className="max-h-[32rem] overflow-auto">
         <table className="w-full text-left text-xs text-zinc-300">
           <thead className="sticky top-0 bg-white text-zinc-400"><tr><th className="py-2">Campaign</th><th className="text-right">Dials</th><th className="text-right">Answered</th><th className="text-right">Minutes</th><th className="text-right">Cost</th>{billed && <><th className="text-right">Billed</th><th className="text-right">Profit</th></>}</tr></thead>
@@ -162,7 +165,7 @@ export default function TenantPanel({ clientId: selected, range, onRangeChange: 
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="cp-card rounded-xl p-4"><div className="text-xs text-zinc-400">Client total (all services, allocated)</div><div className="mt-1 text-2xl font-bold tabular-nums text-[#022440]">{inr(data.tenant.grossInr)}</div></div>
             {data.kollect && <div className="cp-card rounded-xl p-4"><div className="text-xs text-zinc-400">Kollect communications (estimate)</div><div className="mt-1 text-2xl font-bold tabular-nums text-[#022440]">{inr(data.kollect.totalInr)}</div></div>}
-            <div className="cp-card rounded-xl p-4"><div className="text-xs text-zinc-400">Campaigns</div><div className="mt-1 text-2xl font-bold tabular-nums text-[#022440]">{count(data.voizCampaigns.length + (data.kollect ? data.kollect.campaigns.length : data.sarvamCampaigns.length))}</div></div>
+            <div className="cp-card rounded-xl p-4"><div className="text-xs text-zinc-400">Campaigns</div><div className="mt-1 text-2xl font-bold tabular-nums text-[#022440]">{count(campaignCount(data.voizCampaigns) + (data.kollect ? data.kollect.campaigns.length : data.sarvamCampaigns.length))}</div></div>
           </div>
 
           {data.voiz && <VoizMoney voiz={data.voiz} />}

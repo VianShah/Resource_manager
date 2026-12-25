@@ -32,7 +32,7 @@ function matchSuffix(map, key) {
 }
 
 /** Voiz org → our client: config.voizOrgs[orgId], else a client whose name shares its first word with the org name. */
-function voizClientId(cfg, org) {
+export function voizClientId(cfg, org) {
   if (cfg.voizOrgs?.[org.orgId]) return cfg.voizOrgs[org.orgId];
   const first = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').trim().split(/\s+/)[0];
   const hit = (cfg.clients || []).find((c) => first(c.name) && first(c.name) === first(org.name));
@@ -99,7 +99,7 @@ export function computeClientBurn({ config, usdInr = 88, sarvam = null, vobiz = 
       const c = (cfg.clients || []).find((x) => x.id === id);
       const kind = id === 'internal' ? 'internal' : id === 'unassigned' ? 'unassigned' : 'client';
       const name = c?.name || (kind === 'internal' ? 'Internal testing & demos' : kind === 'unassigned' ? 'Unassigned' : id);
-      buckets.set(id, { id, name, kind, services: new Map(), minutes: 0, reasons: [], campaigns: [], revenueInr: null, voizCostInr: null });
+      buckets.set(id, { id, name, kind, services: new Map(), minutes: 0, reasons: [], campaigns: [], revenueInr: null, voizCostInr: null, voizNotes: [] });
     }
     return buckets.get(id);
   };
@@ -326,7 +326,15 @@ export function computeClientBurn({ config, usdInr = 88, sarvam = null, vobiz = 
       if (billed !== null && billed !== undefined) b.revenueInr = r2((b.revenueInr || 0) + billed);
       if (org.cost?.vendorCostInr !== null && org.cost?.vendorCostInr !== undefined) b.voizCostInr = r2((b.voizCostInr || 0) + org.cost.vendorCostInr);
       if (org.cost?.billedMin) voizBilledMin[id] = (voizBilledMin[id] || 0) + org.cost.billedMin;
-      const rows = [...org.campaigns, ...(org.outsideCampaigns ? [{ id: 'outside', name: 'Calls outside campaigns', cost: org.outsideCampaigns }] : [])];
+      // Calls left out by VOIZ_CAMPAIGNS_ONLY: gone from Voiz's cost, billed and profit. The real AWS and Vobiz bills
+      // are still split using them, because those calls did use them; otherwise other clients would pay for them.
+      const leftOut = org.leftOut || [];
+      for (const x of leftOut) {
+        if (b.revenueInr !== null) b.revenueInr = r2(b.revenueInr - (x.cost.billedInr || 0));
+        if (b.voizCostInr !== null) b.voizCostInr = r2(b.voizCostInr - (x.cost.vendorCostInr || 0));
+        b.voizNotes.push(`Voiz figures for ${x.from} to ${x.to} show campaigns only: calls made without a campaign are left out. The client total still includes what those calls cost in the AWS, Vobiz and speech lines.`);
+      }
+      const rows = [...org.campaigns, ...leftOut.map((x) => ({ cost: x.cost, hidden: true })), ...(org.outsideCampaigns ? [{ id: 'outside', name: 'Calls outside campaigns', cost: org.outsideCampaigns }] : [])];
       let campaignBilledSum = 0;
       let hasCampaignBilled = false;
       let campaignLkSum = 0;
@@ -341,6 +349,7 @@ export function computeClientBurn({ config, usdInr = 88, sarvam = null, vobiz = 
           campaignLkSum += Number(k.cost.vendors.livekit) || 0;
           hasCampaignLk = true;
         }
+        if (k.hidden) continue;
         b.campaigns.push({
           source: 'Voiz',
           id: k.id,
@@ -580,6 +589,7 @@ export function computeClientBurn({ config, usdInr = 88, sarvam = null, vobiz = 
       // Sarvam, Interakt and other services are not billed through Voiz, so they are NOT in this figure.
       revenueInr,
       voizCostInr,
+      voizNotes: b.voizNotes,
       marginInr: revenueInr !== null && voizCostInr !== null ? r2(revenueInr - voizCostInr) : null,
       roiPct: revenueInr !== null && voizCostInr > 0 ? Math.round(((revenueInr - voizCostInr) / voizCostInr) * 1000) / 10 : null,
 
