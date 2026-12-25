@@ -1,4 +1,5 @@
 import { awsHourly, awsAdvice, awsDrill, explainAwsError } from './awsExtras.js';
+import { AWS_SPLIT_RULE } from './clientBurn.js';
 import { kollectConfigured, kollectQuery, kollectTenant } from './kollectCost.js';
 import { costToCollect, readCapture, readKollect } from './costToCollect.js';
 import { loadClientConfig } from './clientConfig.js';
@@ -73,12 +74,14 @@ export function isFinal(snap, day, nowMs = Date.now()) {
 }
 
 /**
- * True when a saved day view priced Sarvam under an older rule and can be rebuilt. Sarvam's daily figures are kept for
+ * True when a saved day view priced Sarvam, or split AWS between clients, under an older rule and can be rebuilt. Sarvam's daily figures are kept for
  * 30 days, so an older view is left alone: rebuilding it would lose Sarvam altogether.
  */
 export function needsReprice(snap, day, nowMs = Date.now()) {
-  return usedOldSarvamRule(snap?.data) && day > addDays(istDay(new Date(nowMs)), -30);
+  return (usedOldSarvamRule(snap?.data) || usedOldAwsSplit(snap?.data)) && day > addDays(istDay(new Date(nowMs)), -30);
 }
+const usedOldAwsSplit = (data) =>
+  data?.awsSplitRule !== AWS_SPLIT_RULE && (data?.buckets || []).some((b) => (b.services || []).some((s) => /^AWS/.test(s.name || '')));
 const usedOldSarvamRule = (data) =>
   data?.costRule !== SARVAM_COST_RULE && (data?.buckets || []).some((b) => (b.services || []).some((s) => /^Sarvam Voice/.test(s.name || '')));
 

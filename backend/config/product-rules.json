@@ -37,6 +37,7 @@
     {
       "id": "Kollect",
       "name": "KOLLECT",
+      "startedOn": "2026-11-01",
       "subtitle": "Collections & recovery product suite",
       "color": "cyan",
       "accentHex": "#06B6D4",

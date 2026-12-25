@@ -70,3 +70,8 @@ test('kollectQuery: sends key header, calls only kollect_sql, unwraps rows, surf
   const refused = async () => ({ ok: true, json: async () => ({ result: { content: [{ text: JSON.stringify({ ok: false, code: 'too_slow', message: 'slow' }) }] } }) });
   await assert.rejects(kollectQuery(env, refused)('select 1'), /too_slow/);
 });
+
+test('kollectQuery: a rejected key says what to do, without showing the key', async () => {
+  const env = { KOLLECT_MCP_URL: 'https://example.test/mcp', KOLLECT_MCP_KEY: 'kmcp_test' };
+  await assert.rejects(kollectQuery(env, async () => ({ ok: false, status: 401 }))('select 1'), (e) => /HTTP 401/.test(e.message) && /Analyst key/.test(e.message) && !e.message.includes('kmcp_test'));
+});

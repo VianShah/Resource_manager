@@ -2,7 +2,7 @@ import './_env.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { computeClientBurn } from '../core/clientBurn.js';
+import { computeClientBurn, clientOfResource, awsResourcesForSplit, awsSegments } from '../core/clientBurn.js';
 
 const config = {
   clients: [
@@ -372,4 +372,63 @@ test('one day: Vobiz ledger with rentals as fixed, and call cost per caller ID',
   assert.equal(r.numbers.unexplainedCallCostInr, 100);
   assert.ok(seen.some((s) => s.includes('start_date=2026-11-29&end_date=2026-11-30')));
   assert.ok(seen.some((s) => s.includes('from_date=2026-11-29T00%3A00%3A00%2B05%3A30')));
+});
+
+test('an AWS resource belongs to a client only when its tags or name mention that one client', () => {
+  const cfg = { clients: [{ id: 'alpha' }, { id: 'beta' }], awsClientTags: { 'alphacorp': 'alpha' } };
+  assert.equal(clientOfResource(cfg, { name: 'alpha-collections-db' }), 'alpha');
+  assert.equal(clientOfResource(cfg, { name: 'db-1', tags: { Service: 'kollect - Beta collection db' } }), 'beta');
+  assert.equal(clientOfResource(cfg, { name: 'alpha-db', tags: { Client: 'beta' } }), 'beta', 'a tag beats the name');
+  assert.equal(clientOfResource(cfg, { name: 'x', tags: { Owner: 'AlphaCorp' } }), 'alpha', 'alias');
+  assert.equal(clientOfResource(cfg, { name: 'x', tags: { Client: 'alpha,beta' } }), null, 'two clients = shared');
+  assert.equal(clientOfResource(cfg, { name: 'alphabet-db' }), null, 'whole words only');
+  assert.equal(clientOfResource(cfg, { name: 'kollect-v1-db-a', tags: { Product: 'Kollect' } }), null);
+});
+
+test('AWS: a client\'s own resource is charged only to them; the rest of the product is split as before', () => {
+  const resources = awsResourcesForSplit(config, [
+    { name: 'c-collections-db', product: 'Kollect', service: 'rds', estimatedMonthlyUsd: 20, tags: { Secret: 'x' } },
+    { name: 'kollect-db', product: 'Kollect', service: 'rds', estimatedMonthlyUsd: 30 },
+    { name: 'shared', product: 'Extras', service: 'ec2', estimatedMonthlyUsd: 50 },
+  ]);
+  assert.equal(resources[0].tags, undefined);
+  const r = computeClientBurn({ config, usdInr: 100, aws: { grossUsd: 200, netUsd: 200, services: [{ service: 'Amazon RDS', cost: 200 }], resources } });
+  const fixed = (id) => byId(r)[id].services.find((s) => s.id === 'aws-fixed')?.grossInr || 0;
+  assert.equal(fixed('c'), 4000);
+  assert.equal(fixed('b'), 6000);
+  assert.equal(fixed('internal'), 10000);
+  assert.ok(Math.abs(r.buckets.reduce((s, b) => s + b.grossInr, 0) - 20000) < 0.05, 'nothing lost or counted twice');
+  assert.ok(r.assumptions.some((a) => a.includes('c-collections-db')));
+});
+
+test('AWS: a product takes no cost for days before it started, and a range across the start is split by day', () => {
+  const productStart = { Kollect: '2026-11-01' };
+  const days = [
+    { date: '2026-10-31', total: 100, services: { 'Amazon RDS': 100 } },
+    { date: '2026-11-01', total: 100, services: { 'Amazon RDS': 100 } },
+  ];
+  const segments = awsSegments(days, productStart);
+  assert.equal(segments.length, 2);
+  const resources = awsResourcesForSplit(config, [
+    { name: 'kollect-db', product: 'Kollect', service: 'rds', estimatedMonthlyUsd: 50 },
+    { name: 'shared', product: 'Extras', service: 'ec2', estimatedMonthlyUsd: 50 },
+  ]);
+  const base = { config, usdInr: 100, productStart };
+  const fixed = (r, id) => byId(r)[id].services.find((s) => s.id === 'aws-fixed')?.grossInr || 0;
+  const range = computeClientBurn({ ...base, aws: { grossUsd: 200, netUsd: 200, services: [], segments, resources } });
+  assert.equal(fixed(range, 'b'), 5000);
+  assert.equal(fixed(range, 'internal'), 15000);
+  const october = computeClientBurn({ ...base, aws: { grossUsd: 100, netUsd: 100, services: [{ service: 'Amazon RDS', cost: 100 }], asOf: '2026-10-31', resources } });
+  assert.equal(fixed(october, 'b'), 0);
+  assert.equal(fixed(october, 'internal'), 10000);
+});
+
+test('product view: earlier days give nothing to a product that had not started', async () => {
+  const { ProductClassifier } = await import('../core/productClassifier.js');
+  const s = new ProductClassifier().summarizeByProduct({
+    resources: [{ product: 'Kollect', service: 'rds', estimatedMonthlyUsd: 50 }, { product: 'Voiz', service: 'ecs', estimatedMonthlyUsd: 50 }],
+    costData: { mtdTotal: 100, historicalDailySpend: [{ date: '2026-10-31', total: 10 }, { date: '2026-11-01', total: 10 }], monthlyHistory: [{ month: '2026-10', total: 10 }, { month: '2026-11', total: 10 }] },
+  });
+  assert.deepEqual(s.historicalDailyProductSpend.map((d) => [d.Kollect, d.Voiz]), [[0, 10], [5, 5]]);
+  assert.deepEqual(s.monthlyProductHistory.map((d) => [d.Kollect, d.Voiz]), [[0, 10], [5, 5]]);
 });

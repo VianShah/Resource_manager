@@ -61,6 +61,11 @@ export class ProductClassifier {
     return this.rules;
   }
 
+  /** First day each product existed ({ Kollect: '2026-11-01' }), for products with "startedOn" in product-rules.json. */
+  productStart() {
+    return Object.fromEntries((this.rules.products || []).filter((p) => p.startedOn).map((p) => [p.id, p.startedOn]));
+  }
+
   normalizeProductName(value) {
     if (!value || typeof value !== 'string') return null;
     const lower = value.trim().toLowerCase();
@@ -356,6 +361,14 @@ export class ProductClassifier {
     });
 
     // Build daily spend by product series (current month + 3-month history)
+    // A product takes no share of a day or month that ended before it started; the others cover it.
+    const starts = this.productStart();
+    const shareOn = (p, date) => {
+      const live = (x) => !(date && starts[x.id] > date);
+      if (!live(p)) return 0;
+      const total = products.filter(live).reduce((s, x) => s + Math.max(0, x.mtdSpend), 0);
+      return total > 0 ? p.mtdSpend / total : p.id === 'Extras' ? 1 : 0;
+    };
     const apportionDays = (days) =>
       (days || []).map((day) => {
         const row = {
@@ -364,7 +377,7 @@ export class ProductClassifier {
           total: day.total,
         };
         for (const p of products) {
-          const w = totalProductMtd > 0 ? p.mtdSpend / totalProductMtd : p.id === 'Extras' ? 1 : 0;
+          const w = shareOn(p, day.date);
           row[p.id] = Number((Number(day.total || 0) * w).toFixed(2));
         }
         return row;
@@ -384,7 +397,7 @@ export class ProductClassifier {
       if (m.LeadX !== undefined) return m;
       const row = { ...m };
       for (const p of products) {
-        const w = totalProductMtd > 0 ? p.mtdSpend / totalProductMtd : p.id === 'Extras' ? 1 : 0;
+        const w = shareOn(p, m.month ? `${m.month}-31` : null);
         row[p.id] = Number((Number(m.total || 0) * w).toFixed(2));
       }
       return row;

@@ -10,6 +10,8 @@
  *   AWS                  Bedrock (usage) and everything else (fixed servers and services) are split across products by
  *                        resource run-rate (ALLOCATED), then products go to clients by config.awsProducts: fixed
  *                        shares, or "voizMinutes" = each client's share of Voiz billed minutes (from the Voiz platform API).
+ *                        A resource tagged or named for ONE client is charged only to that client, before any split.
+ *                        A product takes no AWS cost for days before productStart (product-rules.json "startedOn").
  * Anything that cannot be tied to a client goes to "Unassigned" with the reason, never spread silently.
  * Reserved ids: "internal" (our own use) and "unassigned".
  */
@@ -37,6 +39,41 @@ function voizClientId(cfg, org) {
   return hit ? hit.id : null;
 }
 
+/**
+ * The one client an AWS resource belongs to, or null when it is shared. A client's id (or an alias in
+ * config.awsClientTags, { alias: clientId }) must appear as a whole word, first in the resource's tags, then in its
+ * name: "acme-collections-db" is client acme's. Tags or a name that mention two clients mean shared, so null.
+ */
+export function clientOfResource(cfg, r) {
+  const terms = new Map((cfg?.clients || []).map((c) => [String(c.id).toLowerCase(), c.id]));
+  for (const [alias, id] of Object.entries(cfg?.awsClientTags || {})) terms.set(alias.toLowerCase(), id);
+  const clientsIn = (text) => new Set(String(text || '').toLowerCase().split(/[^a-z0-9]+/).map((w) => terms.get(w)).filter(Boolean));
+  const inTags = clientsIn(Object.entries(r?.tags || {}).filter(([k]) => k.toLowerCase() !== 'name').map(([, v]) => v).join(' '));
+  const found = inTags.size ? inTags : clientsIn(`${r?.name || ''} ${r?.tags?.Name || ''}`);
+  return found.size === 1 ? [...found][0] : null;
+}
+
+/** Name of the current AWS split rule. Saved day views made under another rule are rebuilt (analyticsRoutes needsReprice). */
+export const AWS_SPLIT_RULE = 'client-tag';
+
+/** The resource fields the client split needs, with the owning client worked out. Tags themselves are not passed on. */
+export function awsResourcesForSplit(cfg, resources) {
+  return (resources || []).map((r) => ({ id: r.id, name: r.name, product: r.product, service: r.service, serviceName: r.serviceName, estimatedMonthlyUsd: r.estimatedMonthlyUsd, client: clientOfResource(cfg, r) }));
+}
+
+/** Daily AWS costs grouped so that every group has the same products running (a product takes no cost before its start). */
+export function awsSegments(days, productStart = {}) {
+  const groups = new Map();
+  for (const d of days || []) {
+    const key = Object.values(productStart).filter((s) => d.date >= s).sort().join('|');
+    const g = groups.get(key) || { asOf: d.date, grossUsd: 0, svc: {} };
+    g.grossUsd += Number(d.total || 0);
+    for (const [k, v] of Object.entries(d.services || {})) g.svc[k] = (g.svc[k] || 0) + Number(v || 0);
+    groups.set(key, g);
+  }
+  return [...groups.values()].map(({ asOf, grossUsd, svc }) => ({ asOf, grossUsd, services: Object.entries(svc).map(([service, cost]) => ({ service, cost })) }));
+}
+
 function matchVobizMapping(map, row) {
   if (!map || !row) return null;
   const last4 = String(row.last4 || '').trim();
@@ -48,7 +85,7 @@ function matchVobizMapping(map, row) {
   return null;
 }
 
-export function computeClientBurn({ config, usdInr = 88, sarvam = null, vobiz = null, vobizNumbers = null, aws = null, livekit = null, others = [], voiz = null, awsReason = null, period = 'month' }) {
+export function computeClientBurn({ config, usdInr = 88, sarvam = null, vobiz = null, vobizNumbers = null, aws = null, livekit = null, others = [], voiz = null, awsReason = null, period = 'month', productStart = {} }) {
   const cfg = config || {};
   const periodWord = period === 'day' ? 'this day' : period === 'range' ? 'in this date range' : 'this month';
   const gaps = [];
@@ -362,22 +399,44 @@ export function computeClientBurn({ config, usdInr = 88, sarvam = null, vobiz = 
     const grossInr = Number(aws.grossUsd) * usdInr;
     const netInr = Math.max(0, Number(aws.netUsd ?? aws.grossUsd)) * usdInr;
     const creditRate = grossInr > 0 ? Math.max(0, grossInr - netInr) / grossInr : 0;
-    const bedrockUsd = (aws.services || []).filter((s) => /bedrock|claude|anthropic|titan|nova/i.test(s.service)).reduce((s, x) => s + Number(x.cost || 0), 0);
-    const fixedUsd = Math.max(0, Number(aws.grossUsd) - bedrockUsd);
+    const gapOnce = (g) => { if (!gaps.includes(g)) gaps.push(g); };
     const isBedrock = (r) => /bedrock/i.test(`${r.service} ${r.serviceName || ''}`);
-    const weights = (pred) => {
+    const est = (r) => Number(r.estimatedMonthlyUsd || 0);
+    // Each part: `own` = resources of one client (charged to them directly), `w` = share of the rest per product.
+    const makePart = (kind, usd, pred, asOf, fallback) => {
+      const pool = (aws.resources || []).filter((r) => pred(r) && est(r) > 0 && !(asOf && productStart[r.product] > asOf));
+      const total = pool.reduce((s, r) => s + est(r), 0);
+      const own = pool.filter((r) => r.client && known(r.client));
+      const shared = pool.filter((r) => !own.includes(r));
       const w = {};
-      for (const r of aws.resources || []) if (pred(r)) w[r.product || 'Extras'] = (w[r.product || 'Extras'] || 0) + Number(r.estimatedMonthlyUsd || 0);
-      const t = Object.values(w).reduce((s, v) => s + v, 0);
-      return t > 0 ? Object.fromEntries(Object.entries(w).map(([k, v]) => [k, v / t])) : null;
+      for (const r of shared) w[r.product || 'Extras'] = (w[r.product || 'Extras'] || 0) + est(r) / total;
+      return { kind, usd, total, own, shared, w: total > 0 ? w : fallback };
     };
-    const parts = [
-      { kind: 'Bedrock (usage)', usd: bedrockUsd, w: weights(isBedrock) || { Voiz: 1 } },
-      { kind: 'Fixed servers and services', usd: fixedUsd, w: weights((r) => !isBedrock(r)) || { Extras: 1 } },
-    ];
+    const parts = (aws.segments?.length ? aws.segments : [aws]).flatMap((seg) => {
+      const bedrockUsd = (seg.services || []).filter((s) => /bedrock|claude|anthropic|titan|nova/i.test(s.service)).reduce((s, x) => s + Number(x.cost || 0), 0);
+      return [
+        makePart('Bedrock (usage)', bedrockUsd, isBedrock, seg.asOf, { Voiz: 1 }),
+        makePart('Fixed servers and services', Math.max(0, Number(seg.grossUsd) - bedrockUsd), (r) => !isBedrock(r), seg.asOf, { Extras: 1 }),
+      ];
+    });
+    const ownNames = new Map();
     const voizTotal = Object.values(voizMinutes).reduce((s, v) => s + v, 0);
     const voizBillingTotal = Object.values(voizBilling).reduce((s, v) => s + v, 0);
     for (const part of parts) {
+      for (const r of part.own) {
+        const inr = part.usd * (est(r) / part.total) * usdInr;
+        if (inr <= 0) continue;
+        const name = r.name || r.id || 'resource';
+        ownNames.set(name, buckets.get(r.client).name);
+        add(r.client, { id: part.kind === 'Bedrock (usage)' ? 'aws-bedrock' : 'aws-fixed', name: `AWS ${part.kind}` }, {
+          grossInr: inr,
+          fixedInr: part.kind === 'Fixed servers and services' ? inr : 0,
+          creditsInr: inr * creditRate,
+          basis: 'resources tagged or named for this client, plus its share of shared products',
+          detail: `${name} (own)`,
+          resources: [{ name, service: r.service || '', product: r.product || 'Extras', note: 'Tagged or named for this client, so charged only to them.', inr, usedBy: [{ client: r.client, inr }] }],
+        });
+      }
       for (const [product, pw] of Object.entries(part.w)) {
         const inr = part.usd * pw * usdInr;
         if (inr <= 0) continue;
@@ -395,12 +454,12 @@ export function computeClientBurn({ config, usdInr = 88, sarvam = null, vobiz = 
           } else {
             splits = [['unassigned', 1]];
             splitBasis = 'unassigned (no Voiz billing or minutes)';
-            gaps.push(`AWS ${product}: split by Voiz campaign billing, but no Voiz billing or minutes are known yet, so it is unassigned.`);
+            gapOnce(`AWS ${product}: split by Voiz campaign billing, but no Voiz billing or minutes are known yet, so it is unassigned.`);
           }
         } else if (rule === 'voizMinutes' || rule?.by === 'voizMinutes') {
           splits = voizTotal > 0 ? Object.entries(voizMinutes).map(([c, m]) => [c, m / voizTotal]) : [['unassigned', 1]];
           splitBasis = 'allocated by product run-rate, then Voiz call minutes';
-          if (voizTotal === 0) gaps.push(`AWS ${product}: split by Voiz call minutes, but no Voiz minutes are known yet (Voiz platform not connected and no Vobiz number marked voiz), so it is unassigned.`);
+          if (voizTotal === 0) gapOnce(`AWS ${product}: split by Voiz call minutes, but no Voiz minutes are known yet (Voiz platform not connected and no Vobiz number marked voiz), so it is unassigned.`);
         } else if (rule && typeof rule === 'object') {
           splits = Object.entries(rule).map(([c, f]) => [c, Number(f) || 0]);
           const rest = 1 - splits.reduce((s, [, f]) => s + f, 0);
@@ -409,14 +468,14 @@ export function computeClientBurn({ config, usdInr = 88, sarvam = null, vobiz = 
         } else {
           splits = [['unassigned', 1]];
           splitBasis = 'unassigned';
-          gaps.push(`AWS product ${product} is not mapped to a client.`);
+          gapOnce(`AWS product ${product} is not mapped to a client.`);
         }
         // Resources behind this product's share. Fixed part: each tagged resource, scaled to the real bill (estimates are
         // list prices). Bedrock part: one line for model usage (AWS bills tokens, not per product or client).
         const isBed = part.kind === 'Bedrock (usage)';
         const productRes = isBed
           ? [{ name: 'Bedrock model usage (all models)', service: 'bedrock', w: 1, note: 'AWS does not split Bedrock usage by product. It is allocated to the product that owns the AgentCore resources. Kollect also calls Bedrock (GLM 5 per its rate card), but that use is not visible here: VERIFY.' }]
-          : (aws.resources || []).filter((r) => !isBedrock(r) && (r.product || 'Extras') === product && Number(r.estimatedMonthlyUsd) > 0)
+          : part.shared.filter((r) => (r.product || 'Extras') === product)
               .map((r) => ({ name: r.name || r.id || 'resource', service: r.service || '', w: Number(r.estimatedMonthlyUsd) }));
         const resTotal = productRes.reduce((sum, r) => sum + r.w, 0);
         const usedBy = (r) => splits.filter(([, f]) => f > 0).map(([c, f]) => ({ client: target(c), inr: inr * (r.w / resTotal) * f }));
@@ -436,6 +495,10 @@ export function computeClientBurn({ config, usdInr = 88, sarvam = null, vobiz = 
           });
         }
       }
+    }
+    if (ownNames.size) assumptions.push(`AWS charged only to one client, by tag or name: ${[...ownNames].map(([n, c]) => `${n} (${c})`).join(', ')}.`);
+    for (const [product, start] of Object.entries(productStart)) {
+      if ((aws.segments || [aws]).some((seg) => seg.asOf && seg.asOf < start)) assumptions.push(`AWS: ${product} started on ${start}, so it takes no AWS cost before that day.`);
     }
     serviceTotals.push({ id: 'aws', name: 'AWS', grossInr: r2(grossInr), creditsInr: r2(grossInr - netInr), basis: 'billed' });
     assumptions.push('AWS: split across products by each resource’s estimated run-rate (AWS does not report cost per product). Credits are applied in proportion.');

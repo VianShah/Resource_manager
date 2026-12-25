@@ -24,7 +24,7 @@ import { getRecentDeployments } from './core/deploymentTracker.js';
 import { defaultVendorRegistry } from './core/vendorRegistry.js';
 import { defaultVendorStore } from './core/vendorStore.js';
 import { defaultSnapshotStore } from './core/snapshotStore.js';
-import { computeClientBurn } from './core/clientBurn.js';
+import { computeClientBurn, AWS_SPLIT_RULE, awsResourcesForSplit, awsSegments } from './core/clientBurn.js';
 import { loadClientConfig } from './core/clientConfig.js';
 import { vobizByNumber, vobizDay } from './vendors/vobiz.js';
 import { sarvamDayAllocation, daysInRange, SARVAM_COST_RULE } from './vendors/sarvamvoice.js';
@@ -932,7 +932,8 @@ export async function createApp({
               grossUsd: sumOf(gds),
               netUsd: nds.length ? sumOf(nds) : sumOf(gds),
               services: Object.entries(svc).map(([service, cost]) => ({ service, cost })),
-              resources: (inventory.resources || []).map((r) => ({ product: r.product, service: r.service, serviceName: r.serviceName, estimatedMonthlyUsd: r.estimatedMonthlyUsd })),
+              segments: awsSegments(gds, productClassifier.productStart()),
+              resources: awsResourcesForSplit(configDay, inventory.resources),
             };
           } else {
             awsReasonDay = `has no figure for ${isRange ? `${day} to ${toDay}` : day} (Cost Explorer posts about a day late, and only the last 3 months are loaded).`;
@@ -957,7 +958,7 @@ export async function createApp({
 
         const resultDay = computeClientBurn({
           config: configDay, usdInr: usdInrDay, sarvam: sarvamDay, vobiz: vob?.data?.vendor || null, vobizNumbers: vob?.data?.numbers || null,
-          aws: awsDay, livekit: null, others: [], voiz: voizDayData, awsReason: awsReasonDay, period: isRange ? 'range' : 'day',
+          aws: awsDay, livekit: null, others: [], voiz: voizDayData, awsReason: awsReasonDay, productStart: productClassifier.productStart(), period: isRange ? 'range' : 'day',
         });
         if (process.env.VERCEL && !isKvEnabled()) resultDay.gaps.unshift('Storage: Redis is not connected on Vercel, so Sarvam day history is short. Connect Upstash for Redis in Vercel > Storage, then redeploy.');
         if (sarvamDay?.missing?.length) resultDay.gaps.unshift(`Sarvam: ${isRange ? `${day} to ${toDay}` : day} is not fully loaded for ${sarvamDay.missing.join(', ')} (only this month and the last 30 days are kept), so Sarvam is missing for them.`);
@@ -973,6 +974,7 @@ export async function createApp({
           configSource: configDay.source,
           vobizNumbers: vob?.data?.numbers ? { numbers: vob.data.numbers.numbers, mapped: Object.keys(configDay.vobizNumbers || {}), unexplainedCallCostInr: vob.data.numbers.unexplainedCallCostInr } : null,
           costRule: SARVAM_COST_RULE,
+          awsSplitRule: AWS_SPLIT_RULE,
           generatedAt: new Date().toISOString(),
         };
         await snapshotStore.write(snapKeyDay, payloadDay).catch(() => {});
@@ -1039,7 +1041,8 @@ export async function createApp({
           grossUsd: gross.mtdTotal,
           netUsd: net.mtdTotal,
           services: (gross.serviceBreakdown || []).map((s) => ({ service: s.service, cost: s.cost })),
-          resources: (inventory.resources || []).map((r) => ({ product: r.product, service: r.service, serviceName: r.serviceName, estimatedMonthlyUsd: r.estimatedMonthlyUsd })),
+          asOf: isPast ? asOf.toISOString().slice(0, 10) : null,
+          resources: awsResourcesForSplit(config, inventory.resources),
         };
       } catch (err) {
         aws = null; // reported as a gap, with the reason
@@ -1069,7 +1072,7 @@ export async function createApp({
         voiz = voizCache.get(month).data;
       }
 
-      const result = computeClientBurn({ config, usdInr, sarvam: byId['sarvam-voice'], vobiz: byId.vobiz, vobizNumbers, aws, livekit: byId.livekit, others, voiz, awsReason });
+      const result = computeClientBurn({ config, usdInr, sarvam: byId['sarvam-voice'], vobiz: byId.vobiz, vobizNumbers, aws, livekit: byId.livekit, others, voiz, awsReason, productStart: productClassifier.productStart() });
       for (const v of ['sarvam-voice', 'vobiz']) {
         if (byId[v] && byId[v].status !== 'ok' && byId[v].status !== 'not_configured') result.gaps.unshift(`${byId[v].name || v}: could not be read (${String(byId[v].error || byId[v].status).slice(0, 140)}), so it is missing from every client.`);
       }

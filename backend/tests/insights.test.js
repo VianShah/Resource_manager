@@ -117,6 +117,8 @@ test('a day view saved under the old Sarvam rule is repriced while its data is s
   const view = (extra, name = 'Sarvam Voice Agents') => ({ data: { buckets: [{ services: [{ name }] }], ...extra } });
   assert.equal(needsReprice(view({}), '2026-12-10', now), true);
   assert.equal(needsReprice(view({ costRule: 'talk-time' }), '2026-12-10', now), false);
+  assert.equal(needsReprice(view({}, 'AWS Fixed servers and services'), '2026-12-10', now), true, 'old AWS split');
+  assert.equal(needsReprice(view({ awsSplitRule: 'client-tag' }, 'AWS Fixed servers and services'), '2026-12-10', now), false);
   assert.equal(needsReprice(view({}, 'Vobiz telephony'), '2026-12-10', now), false, 'no Sarvam in it');
   assert.equal(needsReprice(view({}), '2026-11-12', now), false, 'older than 30 days: a rebuild would lose Sarvam');
 });

@@ -37,6 +37,7 @@ export function kollectQuery(env = process.env, fetchImpl = fetch) {
       body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name: 'kollect_sql', arguments: { sql: inlineParams(sql, params), limit: 1000 } } }),
       signal: AbortSignal.timeout(20_000),
     });
+    if (res.status === 401) throw new Error('Kollect rejected the key in KOLLECT_MCP_KEY (HTTP 401): it is unknown or revoked. Create a new Analyst key in Kollect (Settings > Credentials > MCP keys), replace KOLLECT_MCP_KEY and redeploy.');
     if (!res.ok) throw new Error(`Kollect answered HTTP ${res.status}.`);
     const rpc = await res.json();
     if (rpc.error) throw new Error(`Kollect: ${rpc.error.message}`);
