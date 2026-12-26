@@ -63,6 +63,9 @@ const matchName = (list, q, get = (x) => x.name) => {
   return list.find((x) => String(x.id || '').toLowerCase() === s) || list.find((x) => String(get(x) || '').toLowerCase().includes(s)) || null;
 };
 
+/** What AWS says about an item. No state means a service charge, not a machine that can be off. */
+const stateOf = (status) => (!status ? 'service charge' : /^(running|available|active)$/i.test(status) ? 'running' : 'stopped');
+
 export function registerTools(server, self, { env = process.env } = {}) {
   const usdInr = Number(env.USD_INR) || 88;
   const qs = (params) => {
@@ -297,7 +300,7 @@ export function registerTools(server, self, { env = process.env } = {}) {
         `Top: ${Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${usd(v)}`).join(', ')}.`,
         desc.highest?.length ? `Highest day ${dd(desc.highest[0].date)} ${usd(desc.highest[0].value)}; lowest ${dd(desc.lowest[0].date)} ${usd(desc.lowest[0].value)}. Trend ${desc.trend.direction}.` : null,
       ],
-      gaps: ['AWS days are UTC (5:30 am to 5:30 am IST) and post about a day late.', ...(group === 'product' ? ['Product split is an estimate: each day\'s AWS cost split by resource run-rate.'] : [])],
+      gaps: ['AWS days are UTC (5:30 am to 5:30 am IST) and post about a day late.', ...(group === 'product' ? ['Product split is an estimate: each AWS service\'s real daily bill is split among the resources of that service.'] : [])],
       data: { from: r.from, to: r.to, group, usdInr, rows, totalsUsd: Object.fromEntries(Object.entries(totals).map(([k, v]) => [k, r2(v)])) },
     };
   });
@@ -328,33 +331,38 @@ export function registerTools(server, self, { env = process.env } = {}) {
 
   tool('aws_costs', {
     title: 'AWS month summary',
-    description: 'AWS this month: total so far, daily average, previous day, monthly history, cost by AWS service, and the last 31 days. USD with INR.',
+    description: 'AWS this month: total so far, daily average, previous day, monthly history, cost by AWS service, the last 31 days, and how much credits paid each month. USD with INR.',
     inputSchema: {},
   }, async () => {
-    const c = await awsCosts();
+    const [c, billing] = await Promise.all([awsCosts(), self.get('/api/billing').catch(() => null)]);
+    const credits = (billing?.months || []).map((m) => ({ month: m.month, usageUsd: r2(m.grossUsageUsd), creditsUsd: r2(m.creditsAppliedUsd), cashUsd: r2(m.netBilledUsd) }));
+    const now = credits.find((m) => m.month === String(c.periodStart || '').slice(0, 7));
     const last = (c.historicalDailySpend || c.dailySpend || []).slice(-31).map((d) => ({ date: d.date, usd: r2(d.total) }));
     const svc = (c.serviceBreakdown || []).slice(0, 15).map((s) => ({ service: s.service, usd: r2(s.cost) }));
     return {
       answer: [
         `AWS month to date ${usd(c.mtdTotal)} (${inr(c.mtdTotal * usdInr)}). Avg ${usd(c.dailyAverage)}/day. Previous day ${usd(c.previousDaySpend)}.`,
         `Top services: ${svc.slice(0, 5).map((s) => `${s.service} ${usd(s.usd)}`).join(', ')}.`,
+        now ? `Credits paid ${usd(now.creditsUsd)} of this month; cash due ${usd(now.cashUsd)}.` : null,
       ],
-      gaps: ['Amounts are before credits. AWS days are UTC.'],
-      data: { periodStart: c.periodStart, periodEnd: c.periodEnd, mtdUsd: r2(c.mtdTotal), usdInr, services: svc, monthly: c.monthlyHistory, last31Days: last },
+      gaps: ['Amounts are before credits unless marked. AWS days are UTC.', 'Credits left and their expiry are only visible in the AWS payer account.', ...(billing ? [] : ['Credits could not be read.'])],
+      data: { periodStart: c.periodStart, periodEnd: c.periodEnd, mtdUsd: r2(c.mtdTotal), usdInr, services: svc, monthly: c.monthlyHistory, credits, last31Days: last },
     };
   });
 
   tool('aws_products', {
     title: 'AWS cost by product',
-    description: 'AWS split across products (Voiz, Kollect, LeadX, PYNG, shared Security, Extras) with AWS services and resource counts per product, plus the last 31 days per product. Optional month YYYY-MM.',
+    description: 'AWS split across products (Voiz, Kollect, LeadX, PYNG, shared Security, Extras) with AWS services and resource counts per product, every cost not mapped to a product with whether it is running, plus the last 31 days per product. Optional month YYYY-MM.',
     inputSchema: { month: MONTH.optional() },
   }, async ({ month }) => {
     const p = await awsProducts(month);
-    const products = (p.products || []).map((x) => ({ product: x.id, mtdUsd: r2(x.mtdSpend), sharePct: x.sharePercent, runRateUsdMonth: r2(x.estimatedMonthlyRunRate), resources: x.totalResources, running: x.runningCount, services: (x.services || []).slice(0, 8).map((s) => ({ service: s.service || s.name, usd: r2(s.mtdSpend ?? s.cost ?? s.estimatedMonthlyUsd) })) }));
+    const products = (p.products || []).map((x) => ({ product: x.id, mtdUsd: r2(x.mtdSpend), sharePct: x.sharePercent, runRateUsdMonth: r2(x.estimatedMonthlyRunRate), resources: x.totalResources, running: x.runningCount, services: (x.services || []).slice(0, 8).map((s) => ({ service: s.service || s.name, usd: r2(s.mtdCost) })) }));
+    const unmapped = (p.leftovers || []).map((x) => ({ item: x.name, service: x.service, usd: r2(x.usd), state: stateOf(x.status), chargedTo: x.clientName || 'Internal' }));
     return {
-      answer: products.sort((a, b) => b.mtdUsd - a.mtdUsd).map((x) => `${x.product}: ${usd(x.mtdUsd)} (${x.sharePct}%), ${x.resources} resources, ${x.running} running.`),
-      gaps: ['Product split is an estimate: each AWS service\'s real bill is split among the resources of that service. Costs with no product land in Extras.'],
-      data: { month: p.month || month || 'current', usdInr, products, last31Days: (p.historicalDailyProductSpend || []).slice(-31) },
+      answer: products.sort((a, b) => b.mtdUsd - a.mtdUsd).map((x) => `${x.product}: ${usd(x.mtdUsd)} (${x.sharePct}%), ${x.resources} resources, ${x.running} running.`)
+        .concat(unmapped.length ? [`Not mapped to a product (this is Extras): ${unmapped.slice(0, 6).map((x) => `${x.item} ${usd(x.usd)} (${x.state})`).join(', ')}.`] : []),
+      gaps: ['Product split is an estimate: each AWS service\'s real bill is split among the resources of that service. Costs with no product land in Extras, listed in "unmapped".', 'Security is shared by the whole account and divided equally between the clients.', '"Running" means switched on in AWS, not that someone is using it.'],
+      data: { month: p.month || month || 'current', usdInr, products, unmapped, last31Days: (p.historicalDailyProductSpend || []).slice(-31) },
     };
   });
 
