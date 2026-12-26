@@ -24,7 +24,7 @@ import { getRecentDeployments } from './core/deploymentTracker.js';
 import { defaultVendorRegistry } from './core/vendorRegistry.js';
 import { defaultVendorStore } from './core/vendorStore.js';
 import { defaultSnapshotStore } from './core/snapshotStore.js';
-import { computeClientBurn, voizClientId, AWS_SPLIT_RULE, awsResourcesForSplit, awsSegments } from './core/clientBurn.js';
+import { computeClientBurn, clientOfResource, voizClientId, AWS_SPLIT_RULE, awsResourcesForSplit, awsSegments, addUsageMaps } from './core/clientBurn.js';
 import { loadClientConfig } from './core/clientConfig.js';
 import { vobizByNumber, vobizDay } from './vendors/vobiz.js';
 import { sarvamDayAllocation, daysInRange, SARVAM_COST_RULE } from './vendors/sarvamvoice.js';
@@ -503,7 +503,7 @@ export async function createApp({
       const canonical = productClassifier.normalizeProductName(product);
       if (!canonical) {
         return res.status(400).json({
-          error: 'Valid product is required (LeadX, Kollect, Voiz, or Extras).',
+          error: 'Valid product is required (LeadX, Kollect, Voiz, PYNG or Extras).',
         });
       }
 
@@ -600,8 +600,17 @@ export async function createApp({
         loadCostData(),
       ]);
 
+      const clients = loadClientConfig();
+      const summary = productClassifier.summarizeByProduct({
+        resources: resources.map((r) => ({ ...r, client: clientOfResource(clients, r) })),
+        costData,
+        bedrockClients: clients.bedrockClients,
+      });
+      const clientName = new Map((clients.clients || []).map((c) => [c.id, c.name]));
+      summary.leftovers = summary.leftovers.map((x) => ({ ...x, clientName: clientName.get(x.client) || null }));
+
       res.json({
-        ...productClassifier.summarizeByProduct({ resources, costData }),
+        ...summary,
         rules: productClassifier.getRules(),
         demoMode: state.demoMode,
         month: pastMonth,
@@ -1028,7 +1037,7 @@ export async function createApp({
         const monthCosts = isPast ? costService.getMonthCosts({ month, accountId, forceRefresh }) : null; // one call serves gross and net
         const [gross, net, inventory] = isPast
           ? await Promise.all([
-              monthCosts.then((m) => ({ mtdTotal: m.grossUsd, serviceBreakdown: m.services })),
+              monthCosts.then((m) => ({ mtdTotal: m.grossUsd, serviceBreakdown: m.services, usage: m.usage })),
               monthCosts.then((m) => ({ mtdTotal: m.netUsd })),
               getCachedInventory({ regions: activeDefaultRegions }),
             ])
@@ -1041,6 +1050,7 @@ export async function createApp({
           grossUsd: gross.mtdTotal,
           netUsd: net.mtdTotal,
           services: (gross.serviceBreakdown || []).map((s) => ({ service: s.service, cost: s.cost })),
+          usage: gross.usage || (gross.dailySpend || []).reduce((all, d) => addUsageMaps(all, d.usage), {}),
           asOf: isPast ? asOf.toISOString().slice(0, 10) : null,
           resources: awsResourcesForSplit(config, inventory.resources),
         };

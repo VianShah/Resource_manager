@@ -9,9 +9,41 @@ import {
 import { generateDemoBilling, generateDemoCosts } from './demoData.js';
 import { isKvEnabled, kvGetJson, kvSetJson } from './kvBackend.js';
 import { dataDir } from './vendorStore.js';
+import { keepsUsage } from './awsSplit.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_CACHE_FILE = path.join(dataDir(), 'cost-cache.json');
+
+/** Every page of a Cost Explorer query, with the groups of each period put together. */
+async function allPages(client, input) {
+  const periods = new Map();
+  let token;
+  do {
+    const resp = await client.send(new GetCostAndUsageCommand({ ...input, ...(token ? { NextPageToken: token } : {}) }));
+    for (const b of resp.ResultsByTime || []) {
+      const key = b.TimePeriod?.Start || '';
+      const hit = periods.get(key);
+      if (hit) hit.Groups = [...(hit.Groups || []), ...(b.Groups || [])];
+      else periods.set(key, { ...b });
+    }
+    token = resp.NextPageToken;
+  } while (token);
+  return [...periods.values()];
+}
+
+/** Adds one Cost Explorer group (service, usage type) to a per-service map of usage types, where the split needs it. */
+function addUsage(usage, group, amount) {
+  const [service, usageType] = group.Keys || [];
+  if (!usageType || !keepsUsage(service)) return;
+  const map = (usage[service] ||= {});
+  map[usageType] = (map[usageType] || 0) + amount;
+}
+
+/** Usage amounts to a tenth of a cent, without the ones too small to matter. */
+const roundUsage = (usage) =>
+  Object.fromEntries(Object.entries(usage).map(([s, m]) => [s, Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Math.round(v * 1000) / 1000]).filter(([, v]) => v !== 0))]));
+
+const BY_SERVICE_AND_USAGE = [{ Type: 'DIMENSION', Key: 'SERVICE' }, { Type: 'DIMENSION', Key: 'USAGE_TYPE' }];
 
 function formatDateYYYYMMDD(date) {
   return date.toISOString().slice(0, 10);
@@ -239,26 +271,26 @@ export class CostService {
     const end = formatDateYYYYMMDD(new Date(Date.UTC(y, m, 1))); // exclusive
     const client = this.ceClientFactory();
     const query = async (excludeCredits) => {
-      const resp = await client.send(
-        new GetCostAndUsageCommand({
-          TimePeriod: { Start: start, End: end },
-          Granularity: 'MONTHLY',
-          Metrics: ['UnblendedCost'],
-          GroupBy: [{ Type: 'DIMENSION', Key: 'SERVICE' }],
-          ...(excludeCredits ? { Filter: { Not: { Dimensions: { Key: 'RECORD_TYPE', Values: ['Credit', 'Refund'] } } } } : {}),
-        })
-      );
+      const periods = await allPages(client, {
+        TimePeriod: { Start: start, End: end },
+        Granularity: 'MONTHLY',
+        Metrics: ['UnblendedCost'],
+        GroupBy: BY_SERVICE_AND_USAGE,
+        ...(excludeCredits ? { Filter: { Not: { Dimensions: { Key: 'RECORD_TYPE', Values: ['Credit', 'Refund'] } } } } : {}),
+      });
       const services = {};
+      const usage = {};
       let total = 0;
-      for (const bucket of resp.ResultsByTime || []) {
+      for (const bucket of periods) {
         for (const g of bucket.Groups || []) {
           const amt = Number(g.Metrics?.UnblendedCost?.Amount || 0);
           const name = g.Keys?.[0] || 'Other';
           services[name] = (services[name] || 0) + amt;
+          addUsage(usage, g, amt);
           total += amt;
         }
       }
-      return { total, services };
+      return { total, services, usage: roundUsage(usage) };
     };
     const [gross, net] = await Promise.all([query(true), query(false)]);
     const r2 = (n) => Math.round(n * 100) / 100;
@@ -266,6 +298,7 @@ export class CostService {
       month,
       grossUsd: r2(gross.total),
       netUsd: r2(net.total),
+      usage: gross.usage,
       services: Object.entries(gross.services)
         .map(([service, cost]) => ({ service, cost: r2(cost) }))
         .filter((x) => Math.abs(x.cost) >= 0.005)
@@ -301,17 +334,15 @@ export class CostService {
       }
       : undefined;
 
-    let usageResponse;
+    let usagePeriods;
     try {
-      usageResponse = await client.send(
-        new GetCostAndUsageCommand({
-          TimePeriod: { Start: historyStart, End: tomorrowStr },
-          Granularity: 'DAILY',
-          Metrics: ['UnblendedCost'],
-          GroupBy: [{ Type: 'DIMENSION', Key: 'SERVICE' }],
-          ...(creditFilter ? { Filter: creditFilter } : {}),
-        })
-      );
+      usagePeriods = await allPages(client, {
+        TimePeriod: { Start: historyStart, End: tomorrowStr },
+        Granularity: 'DAILY',
+        Metrics: ['UnblendedCost'],
+        GroupBy: BY_SERVICE_AND_USAGE,
+        ...(creditFilter ? { Filter: creditFilter } : {}),
+      });
     } catch (err) {
       const msg = err?.message || 'Cost Explorer query failed.';
       const wrapped = new Error(
@@ -322,21 +353,24 @@ export class CostService {
     }
 
     const allDays = [];
-    for (const dayBucket of usageResponse.ResultsByTime || []) {
+    for (const dayBucket of usagePeriods) {
       const date = dayBucket.TimePeriod?.Start || '';
       const dayServices = {};
+      const dayUsage = {};
       let daySum = 0;
 
       for (const group of dayBucket.Groups || []) {
         const serviceName = group.Keys?.[0] || 'Other';
         const amount = Number(group.Metrics?.UnblendedCost?.Amount || 0);
-        if (Math.abs(amount) >= 0.0001) {
-          const rounded = Number(amount.toFixed(2));
-          if (rounded !== 0) {
-            dayServices[serviceName] = Number(((dayServices[serviceName] || 0) + rounded).toFixed(2));
-          }
-          daySum += amount;
-        }
+        // Add up first, round once: one service now arrives as many small usage types.
+        dayServices[serviceName] = (dayServices[serviceName] || 0) + amount;
+        addUsage(dayUsage, group, amount);
+        daySum += amount;
+      }
+      for (const [name, amount] of Object.entries(dayServices)) {
+        const rounded = Number(amount.toFixed(2));
+        if (rounded === 0) delete dayServices[name];
+        else dayServices[name] = rounded;
       }
 
       // Include ungrouped total if AWS returned Total without Groups
@@ -349,6 +383,7 @@ export class CostService {
         label: date.slice(5),
         total: Number(daySum.toFixed(2)),
         services: dayServices,
+        ...(Object.keys(dayUsage).length ? { usage: roundUsage(dayUsage) } : {}),
       });
     }
 

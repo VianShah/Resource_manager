@@ -120,7 +120,7 @@ export function aggregateWeeklyTimeline(dailyRows = []) {
 /**
  * Aggregates daily product spend into weekly buckets for 3M comparison lines.
  */
-export function aggregateWeeklyByProduct(dailyRows = [], productKeys = ['LeadX', 'Voiz', 'Kollect', 'Extras']) {
+export function aggregateWeeklyByProduct(dailyRows = [], productKeys = ['LeadX', 'Voiz', 'Kollect', 'PYNG', 'Security', 'Extras']) {
   if (!Array.isArray(dailyRows) || dailyRows.length === 0) return [];
   const weeks = new Map();
 

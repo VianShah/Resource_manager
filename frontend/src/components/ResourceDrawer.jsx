@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { StatusBadge, formatUptime } from './ResourceTable.jsx';
 import ConsumptionPanel from './ConsumptionPanel.jsx';
-import { PRODUCT_ORDER, PRODUCT_THEME, ProductBadge } from './ProductPortfolioCards.jsx';
+import { ASSIGNABLE_PRODUCTS, PRODUCT_THEME, ProductBadge } from './ProductPortfolioCards.jsx';
 
 function buildAwsConsoleUrl(resource) {
   if (!resource) return null;
@@ -161,7 +161,7 @@ export default function ResourceDrawer({
                   className="bg-transparent font-mono text-xs font-semibold text-[#087A66] outline-none"
                   aria-label="Reassign Product Tag"
                 >
-                  {PRODUCT_ORDER.map((prod) => (
+                  {ASSIGNABLE_PRODUCTS.map((prod) => (
                     <option key={prod} value={prod} className="bg-[var(--cp-surface)] text-zinc-100">
                       {PRODUCT_THEME[prod]?.label || prod}
                     </option>

@@ -268,7 +268,7 @@ export function registerTools(server, self, { env = process.env } = {}) {
   // ---- AWS ----------------------------------------------------------------------------------------------
   tool('aws_daily', {
     title: 'AWS cost by day',
-    description: 'AWS cost for each day in a range (max 92 days, about 3 months of history), by AWS service, by product (Voiz, Kollect, LeadX, Extras) or as a total. USD with INR.',
+    description: 'AWS cost for each day in a range (max 92 days, about 3 months of history), by AWS service, by product (Voiz, Kollect, LeadX, PYNG, Security, Extras) or as a total. USD with INR.',
     inputSchema: { from: DAY('Start (UTC day)').optional(), to: DAY('End, included').optional(), group: z.enum(['total', 'service', 'product']).default('service') },
   }, async ({ from, to, group = 'service' }) => {
     const r = resolveRange({ from, to, days: 14 });
@@ -346,14 +346,14 @@ export function registerTools(server, self, { env = process.env } = {}) {
 
   tool('aws_products', {
     title: 'AWS cost by product',
-    description: 'AWS split across products (Voiz, Kollect, LeadX, Extras) with AWS services and resource counts per product, plus the last 31 days per product. Optional month YYYY-MM.',
+    description: 'AWS split across products (Voiz, Kollect, LeadX, PYNG, shared Security, Extras) with AWS services and resource counts per product, plus the last 31 days per product. Optional month YYYY-MM.',
     inputSchema: { month: MONTH.optional() },
   }, async ({ month }) => {
     const p = await awsProducts(month);
     const products = (p.products || []).map((x) => ({ product: x.id, mtdUsd: r2(x.mtdSpend), sharePct: x.sharePercent, runRateUsdMonth: r2(x.estimatedMonthlyRunRate), resources: x.totalResources, running: x.runningCount, services: (x.services || []).slice(0, 8).map((s) => ({ service: s.service || s.name, usd: r2(s.mtdSpend ?? s.cost ?? s.estimatedMonthlyUsd) })) }));
     return {
       answer: products.sort((a, b) => b.mtdUsd - a.mtdUsd).map((x) => `${x.product}: ${usd(x.mtdUsd)} (${x.sharePct}%), ${x.resources} resources, ${x.running} running.`),
-      gaps: ['Product split is an estimate: AWS cost split by each resource\'s run-rate. Untagged resources land in Extras.'],
+      gaps: ['Product split is an estimate: each AWS service\'s real bill is split among the resources of that service. Costs with no product land in Extras.'],
       data: { month: p.month || month || 'current', usdInr, products, last31Days: (p.historicalDailyProductSpend || []).slice(-31) },
     };
   });
@@ -362,7 +362,7 @@ export function registerTools(server, self, { env = process.env } = {}) {
     title: 'AWS resources',
     description: 'AWS inventory: servers, databases, containers, load balancers, disks, Bedrock and more, filtered by product, service or status, with estimated monthly cost. Answers "what is running", "most expensive resources".',
     inputSchema: {
-      product: z.string().optional().describe('Voiz, Kollect, LeadX or Extras'),
+      product: z.string().optional().describe('Voiz, Kollect, LeadX, PYNG or Extras'),
       service: z.string().optional().describe('e.g. ec2, rds, ecs, elb, nat, ebs, lambda, s3, bedrock'),
       status: z.string().optional().describe('e.g. running, stopped, active'),
     },

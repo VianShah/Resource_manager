@@ -33,11 +33,11 @@ const vobizNumbers = {
 const aws = {
   grossUsd: 100,
   netUsd: 0,
-  services: [{ service: 'Amazon Bedrock', cost: 40 }, { service: 'Amazon RDS', cost: 60 }],
+  services: [{ service: 'Amazon Bedrock', cost: 40 }, { service: 'Amazon Elastic Load Balancing', cost: 40 }, { service: 'Amazon RDS', cost: 20 }],
   resources: [
     { product: 'Voiz', service: 'bedrock', estimatedMonthlyUsd: 10 },
-    { product: 'Voiz', service: 'ecs', estimatedMonthlyUsd: 30 },
-    { product: 'Kollect', service: 'ecs', estimatedMonthlyUsd: 10 },
+    { product: 'Voiz', service: 'elb', estimatedMonthlyUsd: 30 },
+    { product: 'Kollect', service: 'elb', estimatedMonthlyUsd: 10 },
     { product: 'Extras', service: 'rds', estimatedMonthlyUsd: 20 },
   ],
 };
@@ -393,7 +393,7 @@ test('AWS: a client\'s own resource is charged only to them; the rest of the pro
     { name: 'shared', product: 'Extras', service: 'ec2', estimatedMonthlyUsd: 50 },
   ]);
   assert.equal(resources[0].tags, undefined);
-  const r = computeClientBurn({ config, usdInr: 100, aws: { grossUsd: 200, netUsd: 200, services: [{ service: 'Amazon RDS', cost: 200 }], resources } });
+  const r = computeClientBurn({ config, usdInr: 100, aws: { grossUsd: 200, netUsd: 200, services: [{ service: 'Amazon RDS', cost: 100 }, { service: 'Amazon EC2', cost: 100 }], resources } });
   const fixed = (id) => byId(r)[id].services.find((s) => s.id === 'aws-fixed')?.grossInr || 0;
   assert.equal(fixed('c'), 4000);
   assert.equal(fixed('b'), 6000);
@@ -405,8 +405,8 @@ test('AWS: a client\'s own resource is charged only to them; the rest of the pro
 test('AWS: a product takes no cost for days before it started, and a range across the start is split by day', () => {
   const productStart = { Kollect: '2026-11-01' };
   const days = [
-    { date: '2026-10-31', total: 100, services: { 'Amazon RDS': 100 } },
-    { date: '2026-11-01', total: 100, services: { 'Amazon RDS': 100 } },
+    { date: '2026-10-31', total: 100, services: { 'Amazon RDS': 50, 'Amazon EC2': 50 } },
+    { date: '2026-11-01', total: 100, services: { 'Amazon RDS': 50, 'Amazon EC2': 50 } },
   ];
   const segments = awsSegments(days, productStart);
   assert.equal(segments.length, 2);

@@ -201,6 +201,7 @@ export default function CommandPalette({
                       { id: 'LeadX', label: 'LEADX' },
                       { id: 'Voiz', label: 'VOIZ' },
                       { id: 'Kollect', label: 'KOLLECT' },
+                      { id: 'PYNG', label: 'PYNG' },
                       { id: 'Extras', label: 'EXTRAS' },
                     ].map((prod) => (
                       <button

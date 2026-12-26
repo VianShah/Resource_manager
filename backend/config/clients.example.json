@@ -41,6 +41,8 @@
       "internal": 1
     }
   },
+  "_bedrockClientsNote": "Share of one Bedrock model used by one client with its own key, e.g. measured from the Bedrock call log.",
+  "bedrockClients": { "<model, e.g. glm-5>": { "client-a": 0.1 } },
   "otherServices": {
     "interakt": "client-b"
   },

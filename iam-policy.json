@@ -31,6 +31,7 @@
         "elasticloadbalancing:DescribeLoadBalancers",
         "elasticloadbalancing:DescribeTags",
         "elasticache:DescribeCacheClusters",
+        "elasticache:DescribeServerlessCaches",
         "elasticache:ListTagsForResource",
         "dynamodb:ListTables",
         "dynamodb:DescribeTable",

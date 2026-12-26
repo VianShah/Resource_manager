@@ -15,7 +15,7 @@ import {
   ChevronDown,
   ChevronRight,
 } from 'lucide-react';
-import { PRODUCT_ORDER, PRODUCT_THEME, ProductBadge } from './ProductPortfolioCards.jsx';
+import { ASSIGNABLE_PRODUCTS, PRODUCT_THEME, ProductBadge } from './ProductPortfolioCards.jsx';
 
 const SERVICE_LABELS = {
   ec2: 'EC2',
@@ -206,7 +206,7 @@ export default function ResourceTable({
     }
     const map = new Map();
     if (groupBy === 'product') {
-      for (const p of PRODUCT_ORDER) {
+      for (const p of ASSIGNABLE_PRODUCTS) {
         if (productFilter === 'all' || productFilter === p) map.set(p, []);
       }
     }
@@ -336,7 +336,7 @@ export default function ResourceTable({
                 className={selectClass}
               >
                 <option value="all">All Products</option>
-                {PRODUCT_ORDER.map((prod) => (
+                {ASSIGNABLE_PRODUCTS.map((prod) => (
                   <option key={prod} value={prod}>
                     {PRODUCT_THEME[prod]?.label || prod}
                   </option>
@@ -646,7 +646,7 @@ export default function ResourceTable({
                                     aria-label={`Reassign product for ${item.name}`}
                                     className="cp-subcard rounded-md px-2 py-1 font-mono text-[11px] text-zinc-300 outline-none hover:border-zinc-500"
                                   >
-                                    {PRODUCT_ORDER.map((prod) => (
+                                    {ASSIGNABLE_PRODUCTS.map((prod) => (
                                       <option key={prod} value={prod} className="bg-[var(--cp-surface)] text-zinc-100">
                                         {PRODUCT_THEME[prod]?.label || prod}
                                       </option>

@@ -14,6 +14,7 @@ import {
 import {
   ElastiCacheClient,
   DescribeCacheClustersCommand,
+  DescribeServerlessCachesCommand,
   ListTagsForResourceCommand as ListCacheTagsCommand,
 } from '@aws-sdk/client-elasticache';
 import {
@@ -241,6 +242,7 @@ export async function listSupplementalInfraResources({ regions = [], demoMode = 
               actions: [],
               metadata: {
                 sizeGb: Number(vol.Size || 0),
+                attachedTo: vol.Attachments?.[0]?.InstanceId || null,
                 iops: vol.Iops || null,
                 encrypted: Boolean(vol.Encrypted),
               },
@@ -287,6 +289,27 @@ export async function listSupplementalInfraResources({ regions = [], demoMode = 
           }
         } catch {
           // Ignore ElastiCache permission error
+        }
+        try {
+          const ec = new ElastiCacheClient({ region });
+          const resp = await ec.send(new DescribeServerlessCachesCommand({}));
+          for (const c of resp.ServerlessCaches || []) {
+            items.push({
+              id: c.ServerlessCacheName,
+              name: c.ServerlessCacheName,
+              service: 'elasticache',
+              serviceName: 'ElastiCache',
+              type: `${c.Engine || 'valkey'} · serverless`,
+              region,
+              status: String(c.Status || '').toLowerCase() === 'available' ? 'available' : 'stopped',
+              launchTime: c.CreateTime ? new Date(c.CreateTime).toISOString() : null,
+              tags: {},
+              actions: [],
+              metadata: { arn: c.ARN, engine: c.Engine },
+            });
+          }
+        } catch {
+          // Needs elasticache:DescribeServerlessCaches; without it the cost still shows, only not the name
         }
       };
 
@@ -356,6 +379,8 @@ export async function listSupplementalInfraResources({ regions = [], demoMode = 
               const kind = segs[0] || 'agentcore';
               if (!['harness', 'runtime'].includes(kind)) continue;
               const shortName = segs[1] || resourcePart;
+              // The tagging API repeats an item once per endpoint or version.
+              if (items.some((x) => x.service === 'bedrock' && x.id === shortName)) continue;
               items.push({
                 id: shortName,
                 name: shortName,
@@ -369,7 +394,7 @@ export async function listSupplementalInfraResources({ regions = [], demoMode = 
                 actions: [],
                 metadata: {
                   arn,
-                  estimatedMonthlyUsd: shortName.includes('idle') ? 2.5 : 28.0,
+                  estimatedMonthlyUsd: 0, // AWS has billed nothing for AgentCore itself; model use is on the Bedrock bill
                 },
               });
             } else if (arnSvc === 'codepipeline') {

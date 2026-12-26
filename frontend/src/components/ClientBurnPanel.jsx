@@ -24,6 +24,7 @@ const SERVICE_COLOURS = {
   livekit: '#A855F7',
   'aws-bedrock': '#E8A838',
   'aws-fixed': '#D95F4B',
+  'aws-security': '#022440',
 };
 const colourOf = (id) => SERVICE_COLOURS[id] || '#71717a';
 

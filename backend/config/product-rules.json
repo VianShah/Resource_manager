@@ -35,6 +35,18 @@
       "keywords": ["voiz", "livekit", "voice-worker", "asr-", "tts-", "sip-trunk", "realtime-audio"]
     },
     {
+      "id": "PYNG",
+      "name": "PYNG",
+      "usedBy": "Kollect",
+      "startedOn": "2026-12-14",
+      "subtitle": "WhatsApp & SMS messaging, used by Kollect",
+      "color": "rose",
+      "accentHex": "#D95F4B",
+      "tagValues": ["pyng"],
+      "namePrefixes": ["pyng-", "pyng_"],
+      "keywords": ["pyng"]
+    },
+    {
       "id": "Kollect",
       "name": "KOLLECT",
       "startedOn": "2026-11-01",
@@ -46,6 +58,17 @@
       "keywords": ["kollect", "collection", "collections", "recovery-engine", "repayment"]
     },
     {
+      "id": "Security",
+      "name": "SHARED SECURITY",
+      "assignable": false,
+      "subtitle": "Security & audit tools, split equally between clients",
+      "color": "emerald",
+      "accentHex": "#0B9E84",
+      "tagValues": [],
+      "namePrefixes": [],
+      "keywords": []
+    },
+    {
       "id": "Extras",
       "name": "EXTRAS",
       "subtitle": "Shared infra, networking, staging/dev & untagged resources",
@@ -55,5 +78,28 @@
       "namePrefixes": ["shared-", "infra-", "vpc-", "nat-", "staging-", "dev-", "qa-"],
       "keywords": ["shared", "bastion", "cloudtrail", "nat-gateway"]
     }
-  ]
+  ],
+  "awsCost": {
+    "_note": "How AWS services without resources in our inventory are shared. Shares were measured on 26-Dec-2026 (by count of secrets, keys, IP addresses, monitored apps and zones, and by image size). Measure again when products change.",
+    "security": ["Amazon GuardDuty", "AWS Security Hub", "AWS Config", "AWS CloudTrail", "Amazon Inspector"],
+    "serviceShares": {
+      "Amazon Virtual Private Cloud": { "Voiz": 0.34, "Kollect": 0.22, "PYNG": 0.07, "Extras": 0.37 },
+      "AmazonCloudWatch": { "Voiz": 0.73, "LeadX": 0.27 },
+      "AWS Secrets Manager": { "Kollect": 0.33, "Voiz": 0.25, "PYNG": 0.02, "LeadX": 0.02, "Extras": 0.38 },
+      "Amazon EC2 Container Registry (ECR)": { "Voiz": 0.7, "Kollect": 0.27, "LeadX": 0.03 },
+      "AWS Key Management Service": { "Kollect": 0.67, "Extras": 0.33 },
+      "Amazon Route 53": { "Voiz": 0.25, "Kollect": 0.25, "Extras": 0.5 }
+    },
+    "_bedrockNote": "Measured from the account's own Bedrock call log, 09-Dec-2026 to 25-Dec-2026, by tokens x price. A model not listed belongs to bedrockDefault. Use by one client goes in clients.json bedrockClients.",
+    "bedrockDefault": "Voiz",
+    "bedrockShares": {
+      "glm-5": { "Kollect": 0.87, "Voiz": 0.13 }
+    },
+    "_runShareNote": "Share of all hours that timetabled resources really ran, 12-Dec-2026 to 25-Dec-2026.",
+    "runShare": [
+      { "product": "Voiz", "service": "ecs", "share": 0.54 },
+      { "product": "Kollect", "service": "ecs", "includes": "staging", "excludes": "worker", "share": 0.38 },
+      { "product": "Kollect", "service": "rds", "includes": "voiz-db", "share": 0.42 }
+    ]
+  }
 }

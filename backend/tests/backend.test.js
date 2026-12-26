@@ -311,10 +311,11 @@ test('ProductClassifier maps LeadX/Kollect/Voiz/Extras and supports Reassign Pro
     const prodData = await prodRes.json();
     assert.deepEqual(
       prodData.products.map((p) => p.id),
-      ['LeadX', 'Voiz', 'Kollect', 'Extras']
+      ['LeadX', 'Voiz', 'PYNG', 'Kollect', 'Security', 'Extras']
     );
     assert.ok(prodData.dailyProductSpend.length >= 1);
-    assert.ok(prodData.products.every((p) => p.totalResources >= 1));
+    // PYNG and Security have no resources in the demo data.
+    assert.ok(prodData.products.filter((p) => !['PYNG', 'Security'].includes(p.id)).every((p) => p.totalResources >= 1));
 
     // Reassign an Extras EC2 instance (i-0d5102f94c8a17e6b) to LeadX
     const reassignRes = await fetch(

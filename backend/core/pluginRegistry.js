@@ -116,10 +116,18 @@ export class PluginRegistry {
     }
 
     resources.sort((a, b) => a.service.localeCompare(b.service) || a.name.localeCompare(b.name));
+    const classified = resources.map((res) =>
+      this.productClassifier.classifyResource(enrichResourceWithCost(res))
+    );
+    // A disk with no tags of its own belongs with the server it is attached to.
+    const servers = new Map(classified.filter((r) => r.service === 'ec2').map((r) => [r.id, r]));
+    for (const disk of classified) {
+      const server = disk.service === 'ebs' && disk.classificationSource === 'fallback' ? servers.get(disk.metadata?.attachedTo) : null;
+      if (server) Object.assign(disk, { name: `${server.name}-disk`, product: server.product, productColor: server.productColor, classificationSource: 'attached-server' });
+    }
+
     return {
-      resources: resources.map((res) =>
-        this.productClassifier.classifyResource(enrichResourceWithCost(res))
-      ),
+      resources: classified,
       errors,
     };
   }

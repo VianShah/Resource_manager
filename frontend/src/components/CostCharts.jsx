@@ -324,7 +324,7 @@ export default function CostCharts({
                     )}
                   </>
                 ) : chartView === 'by-product' ? (
-                  `Comparing ${isWeeklyMode ? 'weekly' : 'daily'} spend across LeadX, Voiz, Kollect, and Extras`
+                  `Comparing ${isWeeklyMode ? 'weekly' : 'daily'} spend across products`
                 ) : (
                   'Month-over-month spend across the past 3 months and current month forecast'
                 )}

@@ -5,11 +5,13 @@ import {
   ChevronUp,
   Landmark,
   Layers,
+  MessageCircle,
   Mic,
   PanelRightOpen,
   PhoneCall,
   Play,
   RotateCw,
+  ShieldCheck,
   Square,
   X,
 } from 'lucide-react';
@@ -23,9 +25,12 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import UnmappedCosts from './UnmappedCosts.jsx';
 import { aggregateWeeklyTimeline, formatShortDateLabel } from '../utils/chartUtils.js';
 
-export const PRODUCT_ORDER = ['LeadX', 'Voiz', 'Kollect', 'Extras'];
+/** Products a resource can be moved to. */
+export const ASSIGNABLE_PRODUCTS = ['LeadX', 'Voiz', 'Kollect', 'PYNG', 'Extras'];
+export const PRODUCT_ORDER = ['LeadX', 'Voiz', 'Kollect', 'PYNG', 'Security', 'Extras'];
 
 export const PRODUCT_THEME = {
   LeadX: {
@@ -49,10 +54,24 @@ export const PRODUCT_THEME = {
     icon: Landmark,
     hex: '#1A7FD4',
   },
+  PYNG: {
+    id: 'PYNG',
+    label: 'PYNG',
+    subtitle: 'WhatsApp & SMS, used by Kollect',
+    icon: MessageCircle,
+    hex: '#D95F4B',
+  },
+  Security: {
+    id: 'Security',
+    label: 'SHARED SECURITY',
+    subtitle: 'Split equally between clients',
+    icon: ShieldCheck,
+    hex: '#0B9E84',
+  },
   Extras: {
     id: 'Extras',
     label: 'EXTRAS',
-    subtitle: 'Shared infra, staging & untagged',
+    subtitle: 'Not mapped to a product',
     icon: Layers,
     hex: '#A1A1AA',
   },
@@ -266,8 +285,8 @@ export default function ProductPortfolioCards({
         )}
       </div>
 
-      {/* 4 Product Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {/* Product cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {orderedProducts.map((prod) => {
           const theme = PRODUCT_THEME[prod.id] || PRODUCT_THEME.Extras;
           const Icon = theme.icon;
@@ -370,6 +389,8 @@ export default function ProductPortfolioCards({
           );
         })}
       </div>
+
+      <UnmappedCosts items={productSummary?.leftovers} period={month ? 'whole month' : 'this month so far'} />
 
       {/* Inline Expanded Product Usage & Services Spotlight */}
       {activeProduct && (
@@ -699,7 +720,7 @@ export default function ProductPortfolioCards({
                                       aria-label={`Reassign product for ${res.name}`}
                                       className="rounded border border-[var(--cp-border-strong)] bg-[var(--cp-surface-2)] px-1.5 py-1 font-mono text-[11px] text-zinc-300 outline-none hover:border-zinc-500"
                                     >
-                                      {PRODUCT_ORDER.map((prod) => (
+                                      {ASSIGNABLE_PRODUCTS.map((prod) => (
                                         <option key={prod} value={prod}>
                                           {PRODUCT_THEME[prod]?.label || prod}
                                         </option>
